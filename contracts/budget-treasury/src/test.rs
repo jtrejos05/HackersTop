@@ -1137,3 +1137,17 @@ fn donors_of_a_removed_verifier_cannot_fund() {
 
     assert_eq!(fund_once(&c, &c.funder), Err(Error::DonorNotVerified));
 }
+
+#[test]
+fn verification_belongs_to_one_donor_address() {
+    let c = setup();
+    let k = registry(&c);
+    require_kyc(&c, &k, 1);
+    verify(&c, &k, &c.funder, identity_registry::IdentityKind::Kyc, 1);
+
+    let other = Address::generate(&c.env);
+    token::StellarAssetClient::new(&c.env, &c.token.address).mint(&other, &1_000_0000000);
+    assert_eq!(fund_once(&c, &other), Err(Error::DonorNotVerified));
+    assert_eq!(c.token.balance(&other), 1_000_0000000);
+    assert!(fund_once(&c, &c.funder).is_ok());
+}
