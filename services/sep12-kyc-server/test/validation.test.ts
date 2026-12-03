@@ -151,3 +151,19 @@ test("an organisation website is a full http(s) URL", () => {
     ]);
   }
 });
+
+test("names are between 2 and 120 characters", () => {
+  assert.deepEqual(validateFields({ first_name: "Al", "organization.name": "x".repeat(120) }), {});
+  const errors = validateFields({
+    first_name: " A ",
+    last_name: "y".repeat(121),
+    "organization.director_name": "Z",
+  });
+  assert.deepEqual(Object.keys(errors).sort(), [
+    "first_name",
+    "last_name",
+    "organization.director_name",
+  ]);
+  // An empty field counts as missing, not as invalid.
+  assert.deepEqual(validateFields({ first_name: "" }), {});
+});
