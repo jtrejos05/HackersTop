@@ -1118,3 +1118,22 @@ fn compliance_events() {
         .to_xdr(&c.env, &addr)
     );
 }
+
+#[test]
+fn donors_of_a_removed_verifier_cannot_fund() {
+    let c = setup();
+    let k = registry(&c);
+    require_kyc(&c, &k, 1);
+    verify(&c, &k, &c.funder, identity_registry::IdentityKind::Kyc, 1);
+    assert!(fund_once(&c, &c.funder).is_ok());
+
+    // The registry's council withdraws the provider's accreditation.
+    let admins = k.registry.admins();
+    let pid = k.registry.propose(
+        &admins.get(0).unwrap(),
+        &identity_registry::Action::RemoveVerifier(k.verifier.clone()),
+    );
+    k.registry.approve(&admins.get(1).unwrap(), &pid);
+
+    assert_eq!(fund_once(&c, &c.funder), Err(Error::DonorNotVerified));
+}
