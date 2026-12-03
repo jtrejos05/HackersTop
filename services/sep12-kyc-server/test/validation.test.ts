@@ -196,3 +196,11 @@ test("a treasury is a Stellar contract id", () => {
     assert.deepEqual(Object.keys(validateFields({ stellar_treasury: treasury })), ["stellar_treasury"]);
   }
 });
+
+test("NIT bases have 6 to 15 digits, dots aside", () => {
+  assert.throws(() => nitCheckDigit(""));
+  assert.throws(() => nitCheckDigit("1".repeat(16)));
+  // Dots are separators: "1.2.3.4" is a 4-digit base, too short for a NIT.
+  assert.equal(parseNit("1.2.3.4-5"), undefined);
+  assert.equal(parseNit(` 800197268-${nitCheckDigit("800197268")} `)?.base, "800197268");
+});
