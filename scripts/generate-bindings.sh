@@ -1,21 +1,22 @@
 #!/usr/bin/env bash
-# Generates the TypeScript client for budget-treasury from the release WASM
-# into bindings/typescript/budget-treasury.
+# Generates the TypeScript clients of budget-treasury and identity-registry
+# from the release WASM into bindings/typescript/<contract>.
 #
 # Usage: scripts/generate-bindings.sh
 #
-# The client is network-agnostic: pass the contract id, RPC URL and network
-# passphrase when you create it (see deployments/<network>.json).
+# The clients are network-agnostic: pass the contract id, RPC URL and network
+# passphrase when you create them (see deployments/<network>.json).
 # Never edit the generated files by hand; run this script again instead.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 ./scripts/build.sh > /dev/null
 
-out=bindings/typescript/budget-treasury
-stellar contract bindings typescript \
-  --wasm target/wasm32v1-none/release/budget_treasury.wasm \
-  --output-dir "$out" \
-  --overwrite
-
-echo "Generated $out from commit $(git rev-parse --short HEAD)."
+for contract in budget-treasury identity-registry; do
+  out="bindings/typescript/$contract"
+  stellar contract bindings typescript \
+    --wasm "target/wasm32v1-none/release/${contract//-/_}.wasm" \
+    --output-dir "$out" \
+    --overwrite
+  echo "Generated $out from commit $(git rev-parse --short HEAD)."
+done

@@ -2,16 +2,17 @@ use soroban_sdk::{
     contract, contractimpl, contractmeta, panic_with_error, symbol_short, token, Address, BytesN,
     ContractExecutable, Env, Map, Symbol, Vec,
 };
+use truway_common::identity::{IdentityKind, IdentityRegistryClient, LEVEL_ENHANCED};
 use truway_common::ttl;
 
 use crate::events::{
-    BudgetSet, ContractUpgraded, ExpenseRecorded, MemberAdded, MemberRemoved, PaymentExecuted,
-    ProjectFunded, ProposalCreated, ProposalExecuted, ProposalRejected,
+    BudgetSet, ComplianceSet, ContractUpgraded, ExpenseRecorded, MemberAdded, MemberRemoved,
+    PaymentExecuted, ProjectFunded, ProposalCreated, ProposalExecuted, ProposalRejected,
 };
 use crate::storage;
 use crate::types::{
-    Action, BudgetChange, BudgetLine, Error, Expense, FundKey, LineKey, MemberChange, Payment,
-    Proposal, ProposalStatus, Role,
+    Action, BudgetChange, BudgetLine, Compliance, Error, Expense, FundKey, LineKey, MemberChange,
+    Payment, Proposal, ProposalStatus, Role,
 };
 
 // Declares the open standard this contract implements, so indexers, auditors
@@ -38,16 +39,48 @@ fn kind_of(action: &Action) -> Symbol {
         Action::AddMember(_) => symbol_short!("add_mbr"),
         Action::RemoveMember(_) => symbol_short!("rm_mbr"),
         Action::Upgrade(_) => symbol_short!("upgrade"),
+        Action::SetCompliance(_) => symbol_short!("set_kyc"),
+        Action::ClearCompliance => symbol_short!("clear_kyc"),
     }
 }
 
-/// Membership and code changes can lock or capture the treasury, so only an
-/// admin may propose or approve them.
+/// Membership, code and compliance changes can lock or capture the treasury,
+/// or decide who may fund it, so only an admin may propose or approve them.
 fn is_sensitive(action: &Action) -> bool {
     matches!(
         action,
-        Action::AddMember(_) | Action::RemoveMember(_) | Action::Upgrade(_)
+        Action::AddMember(_)
+            | Action::RemoveMember(_)
+            | Action::Upgrade(_)
+            | Action::SetCompliance(_)
+            | Action::ClearCompliance
     )
+}
+
+fn check_compliance(env: &Env, c: &Compliance) -> Result<(), Error> {
+    if c.min_level == 0 || c.min_level > LEVEL_ENHANCED {
+        return Err(Error::InvalidPolicy);
+    }
+    if c.registry == env.current_contract_address() {
+        return Err(Error::InvalidPolicy);
+    }
+    Ok(())
+}
+
+/// With a compliance policy, a donor must be verified by the registry, as a
+/// person (KYC) or as an organisation (KYB).
+fn check_donor(env: &Env, from: &Address) -> Result<(), Error> {
+    let Some(c) = storage::compliance(env) else {
+        return Ok(());
+    };
+    let registry = IdentityRegistryClient::new(env, &c.registry);
+    if registry.is_verified(from, &IdentityKind::Kyc, &c.min_level)
+        || registry.is_verified(from, &IdentityKind::Kyb, &c.min_level)
+    {
+        Ok(())
+    } else {
+        Err(Error::DonorNotVerified)
+    }
 }
 
 fn line_key(project: &BytesN<32>, line: &BytesN<32>, source: &BytesN<32>) -> LineKey {
@@ -176,6 +209,8 @@ fn validate(env: &Env, action: &Action) -> Result<(), Error> {
         Action::AddMember(m) => members_with(env, m).map(|_| ()),
         Action::RemoveMember(member) => members_without(env, member).map(|_| ()),
         Action::Upgrade(_) => Ok(()),
+        Action::SetCompliance(c) => check_compliance(env, c),
+        Action::ClearCompliance => Ok(()),
     }
 }
 
@@ -208,7 +243,10 @@ impl BudgetTreasury {
 
     /// Moves `amount` of the treasury asset from `from` into the treasury,
     /// earmarked for `project` by funding `source`. Anyone may fund (e.g. the
-    /// funder directly). Returns what this source now holds for the project.
+    /// funder directly), unless the treasury requires verified donors: then
+    /// `from` must hold a valid KYC or KYB attestation in the identity
+    /// registry (`DonorNotVerified`). Returns what this source now holds for
+    /// the project.
     pub fn fund(
         env: Env,
         from: Address,
@@ -220,6 +258,7 @@ impl BudgetTreasury {
         if amount <= 0 {
             return Err(Error::InvalidAmount);
         }
+        check_donor(&env, &from)?;
         token::TokenClient::new(&env, &storage::token(&env)).transfer(
             &from,
             env.current_contract_address(),
@@ -459,6 +498,29 @@ impl BudgetTreasury {
                 env.deployer()
                     .update_current_contract(ContractExecutable::Wasm(hash.clone()));
             }
+            Action::SetCompliance(c) => {
+                check_compliance(env, c)?;
+                storage::set_compliance(env, Some(c));
+                ComplianceSet {
+                    proposal_id: proposal.id,
+                    registry: Some(c.registry.clone()),
+                    min_level: c.min_level,
+                    proposer: proposal.proposer.clone(),
+                    approver: approver.clone(),
+                }
+                .publish(env);
+            }
+            Action::ClearCompliance => {
+                storage::set_compliance(env, None);
+                ComplianceSet {
+                    proposal_id: proposal.id,
+                    registry: None,
+                    min_level: 0,
+                    proposer: proposal.proposer.clone(),
+                    approver: approver.clone(),
+                }
+                .publish(env);
+            }
         }
         Ok(())
     }
@@ -501,5 +563,12 @@ impl BudgetTreasury {
 
     pub fn proposal(env: Env, id: u64) -> Option<Proposal> {
         storage::proposal(&env, id)
+    }
+
+    /// The donor requirement, if any: which identity registry `fund` asks
+    /// and at what level. A donor's wallet reads it to know whether it must
+    /// complete KYC/KYB (SEP-12) before donating.
+    pub fn compliance(env: Env) -> Option<Compliance> {
+        storage::compliance(&env)
     }
 }

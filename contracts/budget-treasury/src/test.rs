@@ -4,10 +4,11 @@
 extern crate std;
 
 use crate::{
-    Action, BudgetChange, BudgetTreasury, BudgetTreasuryClient, Error, Expense, ExpenseRecorded,
-    MemberChange, Payment, PaymentExecuted, ProposalExecuted, ProposalStatus, Role, MAX_MEMBERS,
+    Action, BudgetChange, BudgetTreasury, BudgetTreasuryClient, Compliance, ComplianceSet, Error,
+    Expense, ExpenseRecorded, MemberChange, Payment, PaymentExecuted, ProposalExecuted,
+    ProposalStatus, Role, MAX_MEMBERS,
 };
-use soroban_sdk::testutils::{Address as _, Events as _};
+use soroban_sdk::testutils::{Address as _, Events as _, Ledger as _};
 use soroban_sdk::{symbol_short, token, vec, xdr, Address, BytesN, Env, Event, Symbol};
 
 struct Ctx {
@@ -869,4 +870,251 @@ fn governance_events_follow_the_standard() {
     c.client.reject(&c.approver, &pid);
     let events = c.env.events().all().filter_by_contract(&addr);
     assert_shape(&events.events()[0], "proposal_rejected", &["rejected_by"]);
+}
+
+// ---- Verified donors (KYC/KYB, docs/identity.md) ----
+
+struct Kyc {
+    registry: identity_registry::IdentityRegistryClient<'static>,
+    verifier: Address,
+}
+
+/// An identity registry with one accredited KYC/KYB provider.
+fn registry(c: &Ctx) -> Kyc {
+    use identity_registry::{Accreditation, VerifierChange};
+    let env = &c.env;
+    env.ledger().set_timestamp(1_800_000_000);
+    let alice = Address::generate(env);
+    let bob = Address::generate(env);
+    let id = env.register(
+        identity_registry::IdentityRegistry,
+        (vec![env, alice.clone(), bob.clone()],),
+    );
+    let registry = identity_registry::IdentityRegistryClient::new(env, &id);
+    let verifier = Address::generate(env);
+    let pid = registry.propose(
+        &alice,
+        &identity_registry::Action::AccreditVerifier(VerifierChange {
+            verifier: verifier.clone(),
+            accreditation: Accreditation {
+                kyc: true,
+                kyb: true,
+                max_level: 2,
+                home_domain: soroban_sdk::String::from_str(env, "kyc.example.org"),
+            },
+        }),
+    );
+    registry.approve(&bob, &pid);
+    Kyc { registry, verifier }
+}
+
+fn verify(c: &Ctx, k: &Kyc, who: &Address, kind: identity_registry::IdentityKind, level: u32) {
+    k.registry.attest(
+        &k.verifier,
+        who,
+        &identity_registry::Claim {
+            kind,
+            level,
+            subject_ref: id(&c.env, 90),
+            evidence_hash: id(&c.env, 91),
+            expires_at: c.env.ledger().timestamp() + 365 * 24 * 60 * 60,
+        },
+    );
+}
+
+fn require_kyc(c: &Ctx, k: &Kyc, min_level: u32) -> u64 {
+    let pid = c.client.propose(
+        &c.coordinator,
+        &Action::SetCompliance(Compliance {
+            registry: k.registry.address.clone(),
+            min_level,
+        }),
+    );
+    c.client.approve(&c.approver, &pid);
+    pid
+}
+
+fn fund_once(c: &Ctx, from: &Address) -> Result<i128, Error> {
+    match c
+        .client
+        .try_fund(from, &project(&c.env), &funder_a(&c.env), &100_0000000)
+    {
+        Ok(Ok(v)) => Ok(v),
+        Err(Ok(e)) => Err(e),
+        other => panic!("unexpected result {other:?}"),
+    }
+}
+
+#[test]
+fn without_a_policy_anyone_may_fund() {
+    let c = setup();
+    assert_eq!(c.client.compliance(), None);
+    assert!(fund_once(&c, &c.funder).is_ok());
+}
+
+#[test]
+fn with_a_policy_only_verified_donors_fund() {
+    let c = setup();
+    let k = registry(&c);
+    require_kyc(&c, &k, 1);
+    assert_eq!(c.client.compliance().unwrap().registry, k.registry.address);
+
+    assert_eq!(fund_once(&c, &c.funder), Err(Error::DonorNotVerified));
+    assert_eq!(c.token.balance(&c.client.address), 0);
+
+    verify(&c, &k, &c.funder, identity_registry::IdentityKind::Kyc, 1);
+    assert_eq!(fund_once(&c, &c.funder), Ok(100_0000000));
+}
+
+#[test]
+fn a_verified_company_funds_through_kyb() {
+    let c = setup();
+    let k = registry(&c);
+    require_kyc(&c, &k, 1);
+    verify(&c, &k, &c.funder, identity_registry::IdentityKind::Kyb, 1);
+    assert!(fund_once(&c, &c.funder).is_ok());
+}
+
+#[test]
+fn the_policy_level_is_enforced() {
+    let c = setup();
+    let k = registry(&c);
+    require_kyc(&c, &k, 2);
+    verify(&c, &k, &c.funder, identity_registry::IdentityKind::Kyc, 1);
+    assert_eq!(fund_once(&c, &c.funder), Err(Error::DonorNotVerified));
+    verify(&c, &k, &c.funder, identity_registry::IdentityKind::Kyc, 2);
+    assert!(fund_once(&c, &c.funder).is_ok());
+}
+
+#[test]
+fn revoked_or_expired_donors_cannot_fund() {
+    let c = setup();
+    let k = registry(&c);
+    require_kyc(&c, &k, 1);
+    verify(&c, &k, &c.funder, identity_registry::IdentityKind::Kyc, 1);
+    assert!(fund_once(&c, &c.funder).is_ok());
+
+    let later = c.env.ledger().timestamp() + 366 * 24 * 60 * 60;
+    c.env.ledger().set_timestamp(later);
+    assert_eq!(fund_once(&c, &c.funder), Err(Error::DonorNotVerified));
+
+    verify(&c, &k, &c.funder, identity_registry::IdentityKind::Kyc, 1);
+    assert!(fund_once(&c, &c.funder).is_ok());
+    k.registry.revoke(
+        &k.verifier,
+        &c.funder,
+        &identity_registry::IdentityKind::Kyc,
+        &symbol_short!("fraud"),
+    );
+    assert_eq!(fund_once(&c, &c.funder), Err(Error::DonorNotVerified));
+}
+
+#[test]
+fn the_policy_is_an_admin_decision_and_can_be_lifted() {
+    let c = setup();
+    let k = registry(&c);
+    let policy = Action::SetCompliance(Compliance {
+        registry: k.registry.address.clone(),
+        min_level: 1,
+    });
+    let operator = Address::generate(&c.env);
+    let approver = Address::generate(&c.env);
+    add(&c, &operator, Role::Operator);
+    add(&c, &approver, Role::Approver);
+    assert_eq!(
+        c.client.try_propose(&operator, &policy),
+        Err(Ok(Error::Unauthorized))
+    );
+    let pid = c.client.propose(&c.coordinator, &policy);
+    assert_eq!(
+        c.client.try_approve(&approver, &pid),
+        Err(Ok(Error::Unauthorized))
+    );
+    c.client.approve(&c.approver, &pid);
+    assert_eq!(fund_once(&c, &c.funder), Err(Error::DonorNotVerified));
+
+    pass(&c, &Action::ClearCompliance);
+    assert_eq!(c.client.compliance(), None);
+    assert!(fund_once(&c, &c.funder).is_ok());
+}
+
+#[test]
+fn an_invalid_policy_is_refused() {
+    let c = setup();
+    let k = registry(&c);
+    for (registry, min_level) in [
+        (k.registry.address.clone(), 0),
+        (k.registry.address.clone(), 3),
+        (c.client.address.clone(), 1),
+    ] {
+        assert_eq!(
+            c.client.try_propose(
+                &c.coordinator,
+                &Action::SetCompliance(Compliance {
+                    registry,
+                    min_level
+                })
+            ),
+            Err(Ok(Error::InvalidPolicy))
+        );
+    }
+}
+
+#[test]
+fn donors_check_that_the_foundation_is_real() {
+    // The foundation's treasury itself is verified as an organisation (KYB),
+    // so a donor's wallet can check it before sending anything.
+    let c = setup();
+    let k = registry(&c);
+    assert!(!k
+        .registry
+        .is_verified(&c.client.address, &identity_registry::IdentityKind::Kyb, &1));
+    verify(
+        &c,
+        &k,
+        &c.client.address,
+        identity_registry::IdentityKind::Kyb,
+        2,
+    );
+    assert!(k
+        .registry
+        .is_verified(&c.client.address, &identity_registry::IdentityKind::Kyb, &2));
+}
+
+#[test]
+fn compliance_events() {
+    let c = setup();
+    let k = registry(&c);
+    let addr = c.client.address.clone();
+    let pid = require_kyc(&c, &k, 1);
+    let events = c.env.events().all().filter_by_contract(&addr);
+    assert_eq!(
+        events.events()[0],
+        ComplianceSet {
+            proposal_id: pid,
+            registry: Some(k.registry.address.clone()),
+            min_level: 1,
+            proposer: c.coordinator.clone(),
+            approver: c.approver.clone(),
+        }
+        .to_xdr(&c.env, &addr)
+    );
+    assert_shape(
+        &events.events()[1],
+        "proposal_executed",
+        &["kind", "proposer", "approver"],
+    );
+    let pid = pass(&c, &Action::ClearCompliance);
+    let events = c.env.events().all().filter_by_contract(&addr);
+    assert_eq!(
+        events.events()[0],
+        ComplianceSet {
+            proposal_id: pid,
+            registry: None,
+            min_level: 0,
+            proposer: c.coordinator.clone(),
+            approver: c.approver.clone(),
+        }
+        .to_xdr(&c.env, &addr)
+    );
 }

@@ -1,0 +1,256 @@
+import { Keypair, StrKey } from "@stellar/stellar-sdk";
+import express, { type NextFunction, type Request, type Response } from "express";
+import multer from "multer";
+
+import type { Config } from "./config.js";
+import {
+  HttpError,
+  accept,
+  notify,
+  recompute,
+  reject,
+  revokeAll,
+  view,
+} from "./customers.js";
+import { CUSTOMER_TYPES, DEFAULT_TYPE, customerType } from "./fields.js";
+import type { Registry } from "./registry.js";
+import { requireAuth, sep10Router, type Auth } from "./sep10.js";
+import type { Customer, Store } from "./store.js";
+
+const MAX_FILE_BYTES = 5 * 1024 * 1024;
+const REASON = /^[a-z0-9_]{1,32}$/;
+
+export interface Deps {
+  config: Config;
+  store: Store;
+  registry: Registry;
+}
+
+function auth(res: Response): Auth {
+  return res.locals.auth as Auth;
+}
+
+/** The customer `id` names, if it belongs to the authenticated account. */
+function owned(store: Store, id: string, a: Auth): Customer {
+  const c = store.get(id);
+  if (!c || c.account !== a.account || c.memo !== a.memo) throw new HttpError(404, "Customer not found");
+  return c;
+}
+
+/** SEP-12 lets clients repeat the account; it must be the authenticated one. */
+function checkAccount(value: unknown, a: Auth): void {
+  if (value !== undefined && value !== "" && value !== a.account) {
+    throw new HttpError(403, "account does not match the SEP-10 token");
+  }
+}
+
+function typeOf(value: unknown): string {
+  const t = value === undefined || value === "" ? DEFAULT_TYPE : String(value);
+  if (!customerType(t)) {
+    throw new HttpError(400, `Unknown type; use one of ${Object.keys(CUSTOMER_TYPES).join(", ")}`);
+  }
+  return t;
+}
+
+export function createApp({ config, store, registry }: Deps) {
+  const app = express();
+  app.disable("x-powered-by");
+  app.use(express.json({ limit: "100kb" }));
+  app.use(express.urlencoded({ extended: false, limit: "100kb" }));
+  const upload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: MAX_FILE_BYTES, files: 8 },
+  });
+  const signed = requireAuth(config);
+
+  // ---- SEP-1 ----
+
+  app.get("/.well-known/stellar.toml", (_req, res) => {
+    const lines = [
+      `NETWORK_PASSPHRASE = "${config.networkPassphrase}"`,
+      `SIGNING_KEY = "${Keypair.fromSecret(config.signingSecret).publicKey()}"`,
+      `WEB_AUTH_ENDPOINT = "${config.publicUrl}/auth"`,
+      `KYC_SERVER = "${config.publicUrl}"`,
+    ];
+    if (config.soroban) lines.push(`IDENTITY_REGISTRY = "${config.soroban.registryId}"`);
+    res.type("text/plain").set("Access-Control-Allow-Origin", "*").send(`${lines.join("\n")}\n`);
+  });
+
+  // ---- SEP-10 ----
+
+  app.use(sep10Router(config));
+
+  // ---- SEP-12 ----
+
+  app.get("/customer", signed, (req, res) => {
+    const a = auth(res);
+    checkAccount(req.query.account, a);
+    if (req.query.id) {
+      const c = owned(store, String(req.query.id), a);
+      res.json(view(c, c.type));
+      return;
+    }
+    const type = typeOf(req.query.type);
+    res.json(view(store.find(a.account, a.memo, type), type));
+  });
+
+  app.put("/customer", signed, upload.any(), async (req, res) => {
+    const a = auth(res);
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    checkAccount(body.account, a);
+    let c: Customer;
+    if (body.id) {
+      c = owned(store, String(body.id), a);
+    } else {
+      const type = typeOf(body.type);
+      c = store.find(a.account, a.memo, type) ?? store.create(a.account, a.memo, type);
+    }
+    const spec = customerType(c.type)!.fields;
+    for (const [k, v] of Object.entries(body)) {
+      if (spec[k] && spec[k].type !== "binary" && typeof v === "string") c.fields[k] = v.trim();
+    }
+    for (const f of (req.files as Express.Multer.File[] | undefined) ?? []) {
+      if (spec[f.fieldname]?.type === "binary") {
+        c.files[f.fieldname] = store.saveFile(f.buffer, f.mimetype);
+      }
+    }
+    const before = c.status;
+    recompute(c, config);
+    store.save(c);
+    if (c.status !== before) await notify(c, config);
+    res.status(202).json({ id: c.id });
+  });
+
+  app.put("/customer/callback", signed, (req, res) => {
+    const a = auth(res);
+    checkAccount(req.body?.account, a);
+    const url = String(req.body?.url ?? "");
+    if (!/^https:\/\/\S+$/.test(url)) throw new HttpError(400, "url must be an https URL");
+    const targets = req.body?.id ? [owned(store, String(req.body.id), a)] : store.ofAccount(a.account, a.memo);
+    if (targets.length === 0) throw new HttpError(404, "Customer not found");
+    for (const c of targets) {
+      c.callbackUrl = url;
+      store.save(c);
+    }
+    res.status(200).json({});
+  });
+
+  /** Erases the customer's data and revokes its attestations ("erased"). */
+  app.delete("/customer/:account", signed, async (req, res) => {
+    const a = auth(res);
+    if (req.params.account !== a.account) throw new HttpError(404, "Customer not found");
+    const memo = req.body?.memo === undefined ? a.memo : String(req.body.memo);
+    if (memo !== a.memo) throw new HttpError(404, "Customer not found");
+    const customers = store.ofAccount(a.account, a.memo);
+    if (customers.length === 0) throw new HttpError(404, "Customer not found");
+    for (const c of customers) {
+      await revokeAll(c, "erased", registry);
+      store.erase(c);
+    }
+    res.status(200).json({});
+  });
+
+  // ---- Public ----
+
+  /** Where an address stands on chain: is this donor, or this foundation, verified? */
+  app.get("/identity/:address", async (req, res) => {
+    const address = req.params.address;
+    if (!StrKey.isValidEd25519PublicKey(address) && !StrKey.isValidContract(address)) {
+      throw new HttpError(400, "Not a Stellar account or contract address");
+    }
+    const [kyc, kyb] = await Promise.all([
+      registry.status(address, "Kyc"),
+      registry.status(address, "Kyb"),
+    ]);
+    res.set("Access-Control-Allow-Origin", "*").json({ address, kyc, kyb });
+  });
+
+  // ---- Compliance officers ----
+
+  const officer = (req: Request, res: Response, next: NextFunction) => {
+    if (req.header("authorization") !== `Bearer ${config.adminToken}`) {
+      res.status(401).json({ error: "Officer token required" });
+      return;
+    }
+    res.locals.officer = String(req.header("x-officer") ?? "officer");
+    next();
+  };
+
+  app.get("/admin/customers", officer, (req, res) => {
+    const status = req.query.status ? String(req.query.status) : undefined;
+    res.json(
+      store
+        .all()
+        .filter((c) => !status || c.status === status)
+        .map((c) => ({
+          id: c.id,
+          account: c.account,
+          memo: c.memo,
+          type: c.type,
+          status: c.status,
+          fields: c.fields,
+          files: c.files,
+          field_errors: c.fieldErrors,
+          warnings: c.warnings,
+          attestations: c.attestations,
+          created_at: c.createdAt,
+          updated_at: c.updatedAt,
+        })),
+    );
+  });
+
+  app.get("/admin/customers/:id/files/:field", officer, (req, res) => {
+    const c = store.get(String(req.params.id));
+    const f = c?.files[String(req.params.field)];
+    if (!f) throw new HttpError(404, "File not found");
+    res.type(f.mimetype).sendFile(store.filePath(f), { root: process.cwd() });
+  });
+
+  app.post("/admin/customers/:id/decision", officer, async (req, res) => {
+    const c = store.get(String(req.params.id));
+    if (!c) throw new HttpError(404, "Customer not found");
+    const decision = String(req.body?.decision ?? "");
+    if (decision === "ACCEPTED") {
+      await accept(c, res.locals.officer, config, store, registry);
+    } else if (decision === "REJECTED") {
+      reject(c, res.locals.officer, String(req.body?.message ?? ""), store);
+    } else {
+      throw new HttpError(400, "decision must be ACCEPTED or REJECTED");
+    }
+    await notify(c, config);
+    res.json({ id: c.id, status: c.status, attestations: c.attestations });
+  });
+
+  app.post("/admin/customers/:id/revoke", officer, async (req, res) => {
+    const c = store.get(String(req.params.id));
+    if (!c) throw new HttpError(404, "Customer not found");
+    const reason = String(req.body?.reason ?? "");
+    if (!REASON.test(reason)) throw new HttpError(400, "reason must match [a-z0-9_]{1,32}, e.g. fraud");
+    await revokeAll(c, reason, registry);
+    c.status = "REJECTED";
+    c.message = "The verification was revoked";
+    store.save(c);
+    await notify(c, config);
+    res.json({ id: c.id, status: c.status, attestations: c.attestations });
+  });
+
+  /** The sealed record behind `evidence_hash`, for auditors. */
+  app.get("/admin/customers/:id/evidence", officer, (req, res) => {
+    const c = store.get(String(req.params.id));
+    if (!c?.evidence) throw new HttpError(404, "No evidence for this customer");
+    res.json({ record: c.evidence, attestations: c.attestations });
+  });
+
+  app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    if (err instanceof HttpError) {
+      res.status(err.status).json({ error: err.message });
+    } else if (err instanceof multer.MulterError) {
+      res.status(400).json({ error: err.message });
+    } else {
+      console.error(err);
+      res.status(500).json({ error: "Internal error" });
+    }
+  });
+
+  return app;
+}

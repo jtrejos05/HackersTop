@@ -23,7 +23,8 @@ and anyone can rebuild a budget execution report or a general ledger from the ev
 
 | Contract | Status | What it does | Reference |
 |---|---|---|---|
-| `budget-treasury` | Active, testnet | Reference implementation of Proof of Spend: budget lines per funder, expenses and payments with two signers and a supporting document | [README](contracts/budget-treasury/README.md) |
+| `budget-treasury` | Active, testnet | Reference implementation of Proof of Spend: budget lines per funder, expenses and payments with two signers and a supporting document; optionally, only verified donors | [README](contracts/budget-treasury/README.md) |
+| `identity-registry` | New, not deployed | KYC/KYB attestations: accredited SEP-12 verifiers attest donors and foundations, with no personal data on the ledger | [README](contracts/identity-registry/README.md) |
 | `fund-tracker` | Legacy | Budget allocated to each project, attested by the platform | [README](contracts/fund-tracker/README.md) |
 | `expense-anchor` | Legacy | Expenses anchored by the platform with the hash of their receipt | [README](contracts/expense-anchor/README.md) |
 | `sbt-badge` | Legacy | Non-transferable reputation badges | [README](contracts/sbt-badge/README.md) |
@@ -31,6 +32,21 @@ and anyone can rebuild a budget execution report or a general ledger from the ev
 Legacy contracts follow the server-attested model of ADR 0002, superseded by
 [ADR 0003](docs/adr/0003-members-sign-proof-of-spend.md). They get no new deployments and will be
 removed once the platform no longer calls them.
+
+## Know your donor, know your foundation
+
+[Identity](docs/identity.md) answers two questions with SEP-12 and on-chain attestations
+([ADR 0004](docs/adr/0004-kyc-kyb-attestations.md)):
+
+- **How does a foundation know who donates?** Donors complete KYC (or KYB for a company) with an
+  accredited verifier, which attests their address in `identity-registry`. A treasury whose
+  admins set a compliance policy refuses funds from anyone else.
+- **How does a donor know the foundation is real?** The foundation completes KYB and its
+  treasury contract is attested, with a hash of its NIT anyone can recompute from public records.
+
+The reference verifier is [`services/sep12-kyc-server`](services/sep12-kyc-server): SEP-10
+authentication, SEP-12 customer files with SEP-9 fields, NIT check digits, officer review and
+on-chain attestation.
 
 ## How it fits together
 
@@ -88,7 +104,9 @@ Published on purpose, so nobody has to discover them in the code.
 - **An expense paid outside the ledger is attested, not proven.** `RecordExpense` proves that two
   members approved it, against which budget line and with which document; not that the bank
   transfer or cash payment happened. `payment_ref` links the external evidence for auditors.
-- **Binding an address to a real person happens off the ledger.**
+- **Binding an address to a real person happens off the ledger**, by an accredited verifier.
+  The ledger records that it happened (`identity-registry`), and treasuries can require it of
+  donors; members and payees are not checked on chain yet.
 - **Governance is not final:** one admin approver besides the proposer can add members or
   replace the code; there is no timelock, no proposal expiry and no pause yet. Readers see every
   upgrade through `contract_upgraded`, emitted before the code changes.
@@ -102,9 +120,12 @@ It is an internal review, not an independent audit.
 .
 ├── contracts/
 │   ├── budget-treasury/  Proof of Spend reference implementation
+│   ├── identity-registry/  KYC/KYB attestations (SEP-12 verifiers)
 │   └── fund-tracker/, expense-anchor/, sbt-badge/   legacy
 ├── packages/
-│   └── common/           truway-common: TTL policy shared by every contract
+│   └── common/           truway-common: TTL policy and identity client shared by every contract
+├── services/
+│   └── sep12-kyc-server/ Reference SEP-10 + SEP-12 KYC/KYB server (TypeScript)
 ├── docs/                 Proof of Spend, architecture, events, storage, verification, ADRs
 ├── deployments/          Contract IDs and WASM hashes per network
 ├── scripts/              Build, deploy and bindings scripts
@@ -144,6 +165,10 @@ to report one, and [`audits/`](audits/) for past reviews.
 - [x] Testnet deployment under Truway-controlled keys, with the deployer outside the treasury
 - [x] Internal review of `budget-treasury` ([report](audits/2026-11-07-budget-treasury-internal-review.md))
 - [x] Generated TypeScript client and deploy script
+- [x] KYC/KYB of donors and foundations: `identity-registry`, compliance policy in
+  `budget-treasury`, reference SEP-12 server ([Identity](docs/identity.md))
+- [ ] Testnet deployment of `identity-registry` and an accredited verifier
+- [ ] KYB of payees (`Pay.to`) and of treasury members
 - [ ] Per-person signing in the platform (no demo signers)
 - [ ] Approval by several admins and a timelock for membership and code changes; proposal
   expiry; pause

@@ -1,0 +1,120 @@
+/**
+ * Automatic checks run on every submission. They reject what is plainly
+ * wrong (an invalid NIT, a minor, a malformed email) so that compliance
+ * officers only review plausible files. They never accept anyone on their
+ * own: acceptance is always a person's decision.
+ */
+
+/** DIAN weights for the NIT check digit, applied from the rightmost digit. */
+const NIT_WEIGHTS = [3, 7, 13, 17, 19, 23, 29, 37, 41, 43, 47, 53, 59, 67, 71];
+
+/** Check digit of a Colombian NIT, as computed by the DIAN (módulo 11). */
+export function nitCheckDigit(base: string): number {
+  const digits = base.replace(/\D/g, "");
+  if (digits.length === 0 || digits.length > NIT_WEIGHTS.length) {
+    throw new Error("A NIT has between 1 and 15 digits");
+  }
+  let sum = 0;
+  for (let i = 0; i < digits.length; i++) {
+    const d = Number(digits[digits.length - 1 - i]);
+    sum += d * NIT_WEIGHTS[i]!;
+  }
+  const r = sum % 11;
+  return r > 1 ? 11 - r : r;
+}
+
+/**
+ * Splits a NIT written as `900123456-7`, `900.123.456-7` or `9001234567`
+ * into its base and check digit, and checks the digit.
+ */
+export function parseNit(input: string): { base: string; dv: number } | undefined {
+  const m = input.trim().match(/^([\d.]{6,18})-?(\d)$/);
+  if (!m) return undefined;
+  const base = m[1]!.replace(/\./g, "");
+  const dv = Number(m[2]);
+  if (base.length < 6 || base.length > 15) return undefined;
+  return nitCheckDigit(base) === dv ? { base, dv } : undefined;
+}
+
+export function ageOn(birthDate: string, today: Date): number | undefined {
+  const m = birthDate.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return undefined;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const born = new Date(Date.UTC(y, mo - 1, d));
+  if (born.getUTCMonth() !== mo - 1 || born.getUTCDate() !== d) return undefined;
+  let age = today.getUTCFullYear() - y;
+  const before =
+    today.getUTCMonth() < mo - 1 || (today.getUTCMonth() === mo - 1 && today.getUTCDate() < d);
+  if (before) age--;
+  return age;
+}
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const ALPHA3 = /^[A-Z]{3}$/;
+
+/** Field name to the reason it was rejected. Empty when everything passes. */
+export type FieldErrors = Record<string, string>;
+
+/** Checks the fields that are present; missing ones are reported elsewhere. */
+export function validateFields(fields: Record<string, string>, today = new Date()): FieldErrors {
+  const errors: FieldErrors = {};
+  const has = (k: string) => fields[k] !== undefined && fields[k] !== "";
+
+  for (const k of ["first_name", "last_name", "organization.name", "organization.director_name"]) {
+    if (has(k) && (fields[k]!.trim().length < 2 || fields[k]!.length > 120)) {
+      errors[k] = "Must be between 2 and 120 characters";
+    }
+  }
+  for (const k of ["email_address", "organization.email"]) {
+    if (has(k) && !EMAIL.test(fields[k]!)) errors[k] = "Not a valid email address";
+  }
+  for (const k of ["address_country_code", "id_country_code", "organization.address_country_code"]) {
+    if (has(k) && !ALPHA3.test(fields[k]!)) errors[k] = "Use an ISO 3166-1 alpha-3 code, e.g. COL";
+  }
+  if (has("birth_date")) {
+    const age = ageOn(fields.birth_date!, today);
+    if (age === undefined || age > 120) errors.birth_date = "Use a valid date, YYYY-MM-DD";
+    else if (age < 18) errors.birth_date = "Donors must be at least 18 years old";
+  }
+  if (has("id_number")) {
+    const id = fields.id_number!.replace(/[.\s]/g, "");
+    const type = fields.id_type;
+    if (type === "cedula_ciudadania" && !/^\d{6,10}$/.test(id)) {
+      errors.id_number = "A cédula de ciudadanía has 6 to 10 digits";
+    } else if (!/^[A-Za-z0-9-]{4,20}$/.test(id)) {
+      errors.id_number = "Use 4 to 20 letters or digits";
+    }
+  }
+  if (has("organization.registration_number")) {
+    const country = fields["organization.address_country_code"];
+    const reg = fields["organization.registration_number"]!;
+    if (country === "COL") {
+      if (!parseNit(reg)) {
+        errors["organization.registration_number"] =
+          "Not a valid NIT: check the number and its check digit (DIAN)";
+      }
+    } else if (!/^[A-Za-z0-9.\-/ ]{3,40}$/.test(reg)) {
+      errors["organization.registration_number"] = "Not a valid registration number";
+    }
+  }
+  if (has("organization.website") && !/^https?:\/\/\S+$/.test(fields["organization.website"]!)) {
+    errors["organization.website"] = "Use a full URL, e.g. https://example.org";
+  }
+  if (has("stellar_treasury") && !/^C[A-Z2-7]{55}$/.test(fields.stellar_treasury!)) {
+    errors.stellar_treasury = "Not a Stellar contract id (C...)";
+  }
+  return errors;
+}
+
+/** Names that match the watchlist go to manual review with a warning. */
+export function screen(fields: Record<string, string>, watchlist: string[]): string[] {
+  const names = [
+    [fields.first_name, fields.last_name].filter(Boolean).join(" "),
+    fields["organization.name"] ?? "",
+    fields["organization.director_name"] ?? "",
+    ...(fields["organization.shareholder_name"] ?? "").split(","),
+  ]
+    .map((n) => n.trim().toLowerCase())
+    .filter(Boolean);
+  return names.filter((n) => watchlist.includes(n));
+}

@@ -1,0 +1,117 @@
+import assert from "node:assert/strict";
+import { createHmac, createHash } from "node:crypto";
+import { test } from "node:test";
+
+import { scValToNative } from "@stellar/stellar-sdk";
+
+import { canonicalJson, kybSubjectRef, kycSubjectRef } from "../src/attestation.js";
+import { claimToScVal } from "../src/registry.js";
+import { ageOn, nitCheckDigit, parseNit, screen, validateFields } from "../src/validation.js";
+
+test("NIT check digits match the DIAN's", () => {
+  // Published NITs: DIAN, Bancolombia, Ecopetrol.
+  assert.equal(nitCheckDigit("800197268"), 4);
+  assert.equal(nitCheckDigit("890903938"), 8);
+  assert.equal(nitCheckDigit("899999068"), 1);
+  assert.deepEqual(parseNit("800.197.268-4"), { base: "800197268", dv: 4 });
+  assert.deepEqual(parseNit("8001972684"), { base: "800197268", dv: 4 });
+  assert.equal(parseNit("800197268-5"), undefined);
+  assert.equal(parseNit("abc"), undefined);
+});
+
+test("ages are computed on the calendar", () => {
+  const today = new Date(Date.UTC(2026, 11, 3));
+  assert.equal(ageOn("2008-12-03", today), 18);
+  assert.equal(ageOn("2008-12-04", today), 17);
+  assert.equal(ageOn("2008-02-30", today), undefined);
+  assert.equal(ageOn("03/12/2008", today), undefined);
+});
+
+test("fields are checked and the errors say why", () => {
+  const today = new Date(Date.UTC(2026, 11, 3));
+  assert.deepEqual(
+    validateFields(
+      {
+        first_name: "Ana",
+        email_address: "ana@example.org",
+        birth_date: "1990-05-01",
+        address_country_code: "COL",
+        id_type: "cedula_ciudadania",
+        id_number: "1.020.304.050",
+      },
+      today,
+    ),
+    {},
+  );
+  const errors = validateFields(
+    {
+      email_address: "not-an-email",
+      birth_date: "2012-01-01",
+      address_country_code: "CO",
+      id_type: "cedula_ciudadania",
+      id_number: "12",
+      "organization.address_country_code": "COL",
+      "organization.registration_number": "900123456-1",
+      stellar_treasury: "GABC",
+    },
+    today,
+  );
+  assert.deepEqual(Object.keys(errors).sort(), [
+    "address_country_code",
+    "birth_date",
+    "email_address",
+    "id_number",
+    "organization.registration_number",
+    "stellar_treasury",
+  ]);
+  assert.match(errors.birth_date!, /18/);
+});
+
+test("screening flags watchlist names", () => {
+  assert.deepEqual(
+    screen({ first_name: "Juan", last_name: "Pérez" }, ["juan pérez"]),
+    ["juan pérez"],
+  );
+  assert.deepEqual(screen({ "organization.shareholder_name": "A, B" }, ["b"]), ["b"]);
+  assert.deepEqual(screen({ first_name: "Ana" }, ["juan pérez"]), []);
+});
+
+test("a foundation's subject_ref can be recomputed by anyone from its NIT", () => {
+  const expected = createHash("sha256").update("kyb:COL:800197268").digest("hex");
+  assert.equal(kybSubjectRef("COL", "800.197.268-4"), expected);
+  assert.equal(kybSubjectRef("COL", "8001972684"), expected);
+});
+
+test("a person's subject_ref needs the verifier's key", () => {
+  const ref = kycSubjectRef("secret", "COL", "cedula_ciudadania", "1.020.304.050");
+  const plain = createHash("sha256").update("kyc:COL:cedula_ciudadania:1020304050").digest("hex");
+  assert.notEqual(ref, plain);
+  assert.equal(
+    ref,
+    createHmac("sha256", "secret").update("kyc:COL:cedula_ciudadania:1020304050").digest("hex"),
+  );
+});
+
+test("canonical JSON sorts keys at every level", () => {
+  assert.equal(canonicalJson({ b: 1, a: { d: [2, { f: 1, e: 0 }], c: "x" } }), '{"a":{"c":"x","d":[2,{"e":0,"f":1}]},"b":1}');
+});
+
+test("a claim is encoded as the contract's Claim struct", () => {
+  const v = claimToScVal({
+    kind: "Kyb",
+    level: 2,
+    subjectRef: "11".repeat(32),
+    evidenceHash: "22".repeat(32),
+    expiresAt: 1_800_000_000,
+  });
+  const native = scValToNative(v) as Record<string, unknown>;
+  // Struct fields go in lexicographic order, as the contract expects.
+  assert.deepEqual(Object.keys(native), ["evidence_hash", "expires_at", "kind", "level", "subject_ref"]);
+  assert.equal(native.expires_at, 1_800_000_000n, "u64");
+  assert.deepEqual(native.kind, ["Kyb"]);
+  assert.equal(native.level, 2);
+  assert.equal(Buffer.from(native.subject_ref as Uint8Array).toString("hex"), "11".repeat(32));
+  assert.throws(() =>
+    claimToScVal({ kind: "Kyc", level: 1, subjectRef: "ab", evidenceHash: "22".repeat(32), expiresAt: 1 }),
+  );
+});

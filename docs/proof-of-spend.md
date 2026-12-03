@@ -72,7 +72,7 @@ followed by the fields marked as topics; data is a map of the remaining fields k
 
 | Event | Topics | Data | Emitted when |
 |---|---|---|---|
-| `proposal_created` | `id` | `proposer`, `kind` (`budget`, `expense`, `pay`, `add_mbr`, `rm_mbr`, `upgrade`) | A member opens a proposal |
+| `proposal_created` | `id` | `proposer`, `kind` (`budget`, `expense`, `pay`, `add_mbr`, `rm_mbr`, `upgrade`; implementations may add their own, such as `set_kyc` and `clear_kyc` in the reference implementation) | A member opens a proposal |
 | `proposal_executed` | `id` | `kind`, `proposer`, `approver` | Any proposal is approved and executed |
 | `proposal_rejected` | `id` | `rejected_by` | A proposal is rejected or withdrawn |
 | `member_added` | `member` | `role` | A member is added or their role changes |
@@ -93,7 +93,8 @@ A conforming contract MUST guarantee:
 8. Every amount is greater than zero.
 
 "Two members" means two distinct addresses. Binding addresses to real people (identity checks) is the
-implementer's responsibility and outside the ledger.
+implementer's responsibility and outside this standard. The reference implementation can require
+verified donors through KYC/KYB attestations, specified separately in [Identity](identity.md).
 
 ## 7. Reading the record
 

@@ -1,0 +1,79 @@
+# sep12-kyc-server
+
+Reference KYC/KYB server for Truway, specified in [Identity](../../docs/identity.md). Donors
+verify who they are (KYC) and foundations verify that they exist (KYB) over the Stellar
+standards wallets already speak; once a compliance officer accepts a file, the server attests
+the result in [`identity-registry`](../../contracts/identity-registry). Personal data never
+leaves this server.
+
+| Standard | Endpoint | What it does |
+|---|---|---|
+| SEP-1 | `GET /.well-known/stellar.toml` | Announces `SIGNING_KEY`, `WEB_AUTH_ENDPOINT`, `KYC_SERVER` and `IDENTITY_REGISTRY` |
+| SEP-10 | `GET /auth`, `POST /auth` | Challenge signed by the account's key → JWT |
+| SEP-12 | `GET /customer` | Status and the SEP-9 fields still needed, per `type` (`donor`, `donor-enhanced`, `organization`, `organization-enhanced`) |
+| SEP-12 | `PUT /customer` | Sends fields (JSON, form or multipart for documents); automatic checks run at once |
+| SEP-12 | `PUT /customer/callback` | Status changes are POSTed to an https URL, signed with `SIGNING_KEY` |
+| SEP-12 | `DELETE /customer/:account` | Erases the data and revokes the attestations (`erased`) |
+| Public | `GET /identity/:address` | Whether an account or treasury is verified on chain (`kyc`, `kyb`) |
+| Officers | `GET /admin/customers?status=PROCESSING` | Review queue, with field errors and watchlist warnings |
+| Officers | `GET /admin/customers/:id/files/:field` | Uploaded document |
+| Officers | `POST /admin/customers/:id/decision` | `{"decision":"ACCEPTED"}` attests on chain; `REJECTED` with a `message` |
+| Officers | `POST /admin/customers/:id/revoke` | `{"reason":"fraud"}` revokes on chain |
+| Officers | `GET /admin/customers/:id/evidence` | The sealed record behind `evidence_hash`, for auditors |
+
+Officer endpoints need `Authorization: Bearer $ADMIN_TOKEN`; `X-Officer` names the officer in
+the evidence record.
+
+## Checks
+
+Automatic checks reject what is plainly wrong; they never accept anyone on their own.
+
+- Colombian NIT check digit (DIAN, módulo 11), and formats of other registration numbers.
+- Donors are adults; dates, emails, ISO 3166-1 alpha-3 country codes and id numbers are valid.
+- Names on the watchlist (`WATCHLIST`) are flagged to the officer. Production should screen
+  against the UN and OFAC lists and, in Colombia, the SARLAFT procedures.
+- KYB with `stellar_treasury`: on acceptance the server reads `role(account)` from the treasury
+  and attests it only if the authenticated account is one of its admins.
+
+## Run
+
+```bash
+cp .env.example .env      # fill in the secrets
+npm install
+npm start                 # dry run unless SOROBAN_RPC_URL, IDENTITY_REGISTRY_ID and VERIFIER_SECRET are set
+npm test                  # SEP-10 + SEP-12 flows, checks, and encoding against the contract spec
+npm run typecheck
+```
+
+`npm start` reads the environment; load `.env` with your shell or `node --env-file=.env`.
+
+## Try it
+
+```bash
+# 1. SEP-10 with the Stellar CLI's keys
+stellar keys generate donor --no-fund
+CHALLENGE=$(curl -s "localhost:8000/auth?account=$(stellar keys address donor)" | jq -r .transaction)
+SIGNED=$(stellar tx sign --sign-with-key donor --network testnet <<< "$CHALLENGE")
+TOKEN=$(curl -s localhost:8000/auth -H 'content-type: application/json' \
+  -d "{\"transaction\":\"$SIGNED\"}" | jq -r .token)
+
+# 2. SEP-12
+curl -s localhost:8000/customer?type=donor -H "Authorization: Bearer $TOKEN"
+curl -s -X PUT localhost:8000/customer -H "Authorization: Bearer $TOKEN" \
+  -H 'content-type: application/json' -d '{"type":"donor","first_name":"Ana", ...}'
+
+# 3. Review
+curl -s localhost:8000/admin/customers?status=PROCESSING -H "Authorization: Bearer $ADMIN_TOKEN"
+curl -s -X POST localhost:8000/admin/customers/<id>/decision -H "Authorization: Bearer $ADMIN_TOKEN" \
+  -H 'content-type: application/json' -d '{"decision":"ACCEPTED"}'
+```
+
+## Limits
+
+- SEP-10 accepts the account's master key only: no multisig thresholds and no contract
+  accounts (SEP-45).
+- Customers behind a memo (shared accounts) are accepted off chain but never attested, since
+  that would vouch for every user of the shared account.
+- Storage is a JSON file and a folder: fine for a reference server, not for production, which
+  needs encryption at rest and access logs.
+- SEP-12 `PUT /customer/verification` (confirmation codes) is not implemented.

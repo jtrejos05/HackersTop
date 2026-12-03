@@ -22,7 +22,9 @@ budget-treasury  (one instance per organisation)        ── Proof of Spend ev
 | Component | What it does |
 |---|---|
 | [`budget-treasury`](../contracts/budget-treasury) | Reference implementation of [Proof of Spend](proof-of-spend.md). Holds an organisation's members and roles, budget lines per project, line and funding source, funds per project and source, proposals, and the supporting documents already used. Every change is proposed by one member and approved by another |
-| [`truway-common`](../packages/common) | The storage TTL policy shared by every contract |
+| [`identity-registry`](../contracts/identity-registry) | KYC/KYB attestations ([Identity](identity.md)): accredited verifiers attest donors and foundations, treasuries and donors check them. Holds addresses and hashes, never personal data |
+| [`sep12-kyc-server`](../services/sep12-kyc-server) | Reference verifier: SEP-10 + SEP-12 server that reviews donors and foundations and attests the result in `identity-registry` |
+| [`truway-common`](../packages/common) | The storage TTL policy and the identity client shared by every contract |
 | Truway platform | Builds each transaction for the member who must sign it, stores supporting documents and computes their SHA-256 hash, maps hashed identifiers back to projects, payees and funders, and indexes events. It holds no role in any treasury |
 | Readers | Read events and contract state from the network, or from an indexer, without an account |
 | Legacy contracts | `fund-tracker`, `expense-anchor` and `sbt-badge` follow the server-attested model of [ADR 0002](adr/0002-server-attested-records.md), now superseded. They get no new deployments and will be removed once the platform no longer calls them |
@@ -45,8 +47,9 @@ that stand in for demo members; they are never used on mainnet.
 
 **What it does not prove.**
 
-- That an address belongs to a given person or organisation. Identity checks happen off the
-  ledger.
+- That an address belongs to a given person or organisation, unless the treasury requires
+  verified donors: then every `fund` came from an address an accredited verifier attested
+  (KYC/KYB, see [Identity](identity.md)). Members and payees are not checked on chain yet.
 - That a supporting document is genuine, or that an expense paid outside the ledger was really
   paid. `payment_ref` links to the external payment evidence for auditors.
 
@@ -58,7 +61,8 @@ that stand in for demo members; they are never used on mainnet.
 | Approver | Approve or reject budgets, expenses and payments | Propose; approve membership or code changes |
 | Operator | Propose expenses and payments | Approve anything |
 | Truway | Deploy a treasury for an organisation | Move funds, approve, change members or upgrade |
-| Anyone | Fund a project; read every record | Change any record |
+| Anyone | Fund a project (only if verified, when the treasury has a compliance policy); read every record | Change any record |
+| Verifier | Attest donors and foundations in `identity-registry`, once accredited by its council | Act in any treasury |
 
 ## Life of an expense paid outside the ledger
 
@@ -84,6 +88,18 @@ that stand in for demo members; they are never used on mainnet.
    the source must hold enough funds for the project.
 3. A second member approves. The contract transfers the amount to the destination, updates the
    line and the source's funds, and emits `payment_executed` and `proposal_executed`.
+
+## Life of a verified donation
+
+1. The foundation's representative completes KYB with a verifier over SEP-12 and names the
+   treasury. The verifier checks on chain that the representative is an admin of it, and
+   attests both the representative and the treasury in `identity-registry`.
+2. Two admins of the treasury approve `SetCompliance(registry, min_level)`; the contract emits
+   `compliance_set`.
+3. A donor's wallet reads `compliance()`, checks that the treasury is verified (`Kyb`), and
+   sends the donor through KYC (or KYB for a company) with an accredited verifier.
+4. Once the verifier's officer accepts, `identity_attested` is emitted and `fund` goes through.
+   An unverified, expired or revoked donor gets `DonorNotVerified` (17).
 
 ## Upgrades
 

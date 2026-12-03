@@ -1,0 +1,279 @@
+import assert from "node:assert/strict";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+
+import { Keypair, StrKey, TransactionBuilder } from "@stellar/stellar-sdk";
+import request from "supertest";
+
+import { kybSubjectRef } from "../src/attestation.js";
+import { loadConfig } from "../src/config.js";
+import { DryRunRegistry } from "../src/registry.js";
+import { createApp } from "../src/server.js";
+import { Store } from "../src/store.js";
+
+const OFFICER = "Bearer officer-token";
+
+function setup(treasuryAdmins: Record<string, string[]> = {}) {
+  const config = loadConfig({
+    SIGNING_SECRET: Keypair.random().secret(),
+    JWT_SECRET: "jwt-secret",
+    ADMIN_TOKEN: "officer-token",
+    SUBJECT_HMAC_KEY: "subject-key",
+    HOME_DOMAIN: "kyc.test",
+    DATA_DIR: mkdtempSync(join(tmpdir(), "sep12-")),
+    WATCHLIST: "pablo escobar",
+  });
+  const registry = new DryRunRegistry(treasuryAdmins);
+  const app = createApp({ config, store: new Store(config.dataDir), registry });
+  return { app, registry };
+}
+
+/** SEP-10: fetch a challenge, sign it with the account's key, get a token. */
+async function login(app: ReturnType<typeof setup>["app"], kp: Keypair): Promise<string> {
+  const challenge = await request(app).get("/auth").query({ account: kp.publicKey() }).expect(200);
+  const tx = TransactionBuilder.fromXDR(challenge.body.transaction, challenge.body.network_passphrase);
+  tx.sign(kp);
+  const res = await request(app).post("/auth").send({ transaction: tx.toXDR() }).expect(200);
+  return res.body.token as string;
+}
+
+const donorFields = {
+  first_name: "Ana",
+  last_name: "Gómez",
+  email_address: "ana@example.org",
+  birth_date: "1990-05-01",
+  address_country_code: "COL",
+  id_type: "cedula_ciudadania",
+  id_number: "1020304050",
+  id_country_code: "COL",
+};
+
+const foundationFields = {
+  type: "organization",
+  "organization.name": "Fundación Ejemplo",
+  "organization.registration_number": "800197268-4",
+  "organization.address_country_code": "COL",
+  "organization.registered_address": "Calle 1 # 2-3, Bogotá",
+  "organization.email": "info@fundacion.example",
+};
+
+test("a donor goes from NEEDS_INFO to an attestation on chain", async () => {
+  const { app, registry } = setup();
+  const donor = Keypair.random();
+  const token = await login(app, donor);
+  const auth = { Authorization: `Bearer ${token}` };
+
+  let res = await request(app).get("/customer").set(auth).expect(200);
+  assert.equal(res.body.status, "NEEDS_INFO");
+  assert.ok(res.body.fields.id_number);
+
+  // Part of the fields: still NEEDS_INFO, and values are never echoed.
+  res = await request(app)
+    .put("/customer")
+    .set(auth)
+    .send({ first_name: "Ana", last_name: "Gómez" })
+    .expect(202);
+  const id = res.body.id as string;
+  res = await request(app).get("/customer").set(auth).query({ id }).expect(200);
+  assert.equal(res.body.status, "NEEDS_INFO");
+  assert.equal(res.body.provided_fields.first_name.status, "PROCESSING");
+  assert.ok(!JSON.stringify(res.body).includes("Gómez"));
+
+  await request(app).put("/customer").set(auth).send(donorFields).expect(202);
+  res = await request(app).get("/customer").set(auth).expect(200);
+  assert.equal(res.body.status, "PROCESSING");
+  assert.equal(registry.calls.length, 0, "nothing is attested before an officer decides");
+
+  res = await request(app)
+    .post(`/admin/customers/${id}/decision`)
+    .set("Authorization", OFFICER)
+    .send({ decision: "ACCEPTED" })
+    .expect(200);
+  assert.equal(res.body.status, "ACCEPTED");
+  assert.deepEqual(registry.calls, [`attest ${donor.publicKey()} Kyc 1`]);
+  const att = res.body.attestations[0];
+  assert.equal(att.subject, donor.publicKey());
+  assert.match(att.subjectRef, /^[0-9a-f]{64}$/);
+
+  res = await request(app).get(`/identity/${donor.publicKey()}`).expect(200);
+  assert.deepEqual(res.body, { address: donor.publicKey(), kyc: "Verified", kyb: "None" });
+
+  // The evidence record hashes to what went on chain.
+  res = await request(app).get(`/admin/customers/${id}/evidence`).set("Authorization", OFFICER).expect(200);
+  assert.equal(res.body.record.fields.id_number, "1020304050");
+  assert.equal(res.body.attestations[0].evidenceHash, att.evidenceHash);
+});
+
+test("a foundation is verified together with its treasury", async () => {
+  const rep = Keypair.random();
+  const treasury = StrKey.encodeContract(Buffer.alloc(32, 7));
+  const { app, registry } = setup({ [treasury]: [rep.publicKey()] });
+  const auth = { Authorization: `Bearer ${await login(app, rep)}` };
+
+  const res = await request(app)
+    .put("/customer")
+    .set(auth)
+    .send({ ...foundationFields, stellar_treasury: treasury })
+    .expect(202);
+  await request(app)
+    .post(`/admin/customers/${res.body.id}/decision`)
+    .set("Authorization", OFFICER)
+    .send({ decision: "ACCEPTED" })
+    .expect(200);
+  assert.deepEqual(registry.calls, [`attest ${rep.publicKey()} Kyb 1`, `attest ${treasury} Kyb 1`]);
+
+  // A donor checks the foundation: the treasury is verified, and its
+  // subject_ref is the hash of the NIT the donor can look up.
+  const status = await request(app).get(`/identity/${treasury}`).expect(200);
+  assert.equal(status.body.kyb, "Verified");
+  assert.equal(registry.attested.get(`${treasury}/Kyb`)!.subjectRef, kybSubjectRef("COL", "800197268-4"));
+});
+
+test("a treasury is only attested for one of its admins", async () => {
+  const rep = Keypair.random();
+  const treasury = StrKey.encodeContract(Buffer.alloc(32, 8));
+  const { app, registry } = setup({ [treasury]: [Keypair.random().publicKey()] });
+  const auth = { Authorization: `Bearer ${await login(app, rep)}` };
+  const res = await request(app)
+    .put("/customer")
+    .set(auth)
+    .send({ ...foundationFields, stellar_treasury: treasury })
+    .expect(202);
+  const decision = await request(app)
+    .post(`/admin/customers/${res.body.id}/decision`)
+    .set("Authorization", OFFICER)
+    .send({ decision: "ACCEPTED" })
+    .expect(409);
+  assert.match(decision.body.error, /not an admin/);
+  assert.equal(registry.calls.length, 0);
+});
+
+test("an invalid NIT is rejected field by field", async () => {
+  const { app } = setup();
+  const auth = { Authorization: `Bearer ${await login(app, Keypair.random())}` };
+  await request(app)
+    .put("/customer")
+    .set(auth)
+    .send({ ...foundationFields, "organization.registration_number": "800197268-5" })
+    .expect(202);
+  const res = await request(app).get("/customer").set(auth).query({ type: "organization" }).expect(200);
+  assert.equal(res.body.status, "NEEDS_INFO");
+  const field = res.body.provided_fields["organization.registration_number"];
+  assert.equal(field.status, "REJECTED");
+  assert.match(field.error, /NIT/);
+});
+
+test("enhanced KYC needs the identity document files", async () => {
+  const { app } = setup();
+  const auth = { Authorization: `Bearer ${await login(app, Keypair.random())}` };
+  let req = request(app).put("/customer").set(auth).field("type", "donor-enhanced");
+  for (const [k, v] of Object.entries(donorFields)) req = req.field(k, v);
+  await req.expect(202);
+  let res = await request(app).get("/customer").set(auth).query({ type: "donor-enhanced" }).expect(200);
+  assert.equal(res.body.status, "NEEDS_INFO");
+  assert.deepEqual(Object.keys(res.body.fields).sort(), [
+    "photo_id_back",
+    "photo_id_front",
+    "photo_proof_residence",
+  ]);
+  await request(app)
+    .put("/customer")
+    .set(auth)
+    .field("type", "donor-enhanced")
+    .attach("photo_id_front", Buffer.from("front"), "front.jpg")
+    .attach("photo_id_back", Buffer.from("back"), "back.jpg")
+    .expect(202);
+  res = await request(app).get("/customer").set(auth).query({ type: "donor-enhanced" }).expect(200);
+  assert.equal(res.body.status, "PROCESSING");
+});
+
+test("watchlist matches are flagged for the officer", async () => {
+  const { app } = setup();
+  const auth = { Authorization: `Bearer ${await login(app, Keypair.random())}` };
+  await request(app)
+    .put("/customer")
+    .set(auth)
+    .send({ ...donorFields, first_name: "Pablo", last_name: "Escobar" })
+    .expect(202);
+  const list = await request(app).get("/admin/customers").set("Authorization", OFFICER).expect(200);
+  assert.deepEqual(list.body[0].warnings, ["Watchlist match: pablo escobar"]);
+});
+
+test("customers only see and change their own file", async () => {
+  const { app } = setup();
+  const alice = Keypair.random();
+  const bob = Keypair.random();
+  const a = { Authorization: `Bearer ${await login(app, alice)}` };
+  const b = { Authorization: `Bearer ${await login(app, bob)}` };
+  const res = await request(app).put("/customer").set(a).send(donorFields).expect(202);
+  await request(app).get("/customer").set(b).query({ id: res.body.id }).expect(404);
+  await request(app).put("/customer").set(b).send({ id: res.body.id, first_name: "Eve" }).expect(404);
+  await request(app)
+    .put("/customer")
+    .set(b)
+    .send({ account: alice.publicKey(), first_name: "Eve" })
+    .expect(403);
+  await request(app).get("/customer").expect(403);
+  await request(app).get("/admin/customers").expect(401);
+});
+
+test("a challenge signed by another key is refused", async () => {
+  const { app } = setup();
+  const kp = Keypair.random();
+  const challenge = await request(app).get("/auth").query({ account: kp.publicKey() }).expect(200);
+  const tx = TransactionBuilder.fromXDR(challenge.body.transaction, challenge.body.network_passphrase);
+  tx.sign(Keypair.random());
+  await request(app).post("/auth").send({ transaction: tx.toXDR() }).expect(400);
+});
+
+test("deleting a customer erases its data and revokes its attestation", async () => {
+  const { app, registry } = setup();
+  const donor = Keypair.random();
+  const auth = { Authorization: `Bearer ${await login(app, donor)}` };
+  const res = await request(app).put("/customer").set(auth).send(donorFields).expect(202);
+  await request(app)
+    .post(`/admin/customers/${res.body.id}/decision`)
+    .set("Authorization", OFFICER)
+    .send({ decision: "ACCEPTED" })
+    .expect(200);
+
+  await request(app).delete(`/customer/${Keypair.random().publicKey()}`).set(auth).expect(404);
+  await request(app).delete(`/customer/${donor.publicKey()}`).set(auth).expect(200);
+  assert.equal(registry.calls.at(-1), `revoke ${donor.publicKey()} Kyc erased`);
+  const after = await request(app).get("/customer").set(auth).expect(200);
+  assert.equal(after.body.status, "NEEDS_INFO");
+  assert.equal(after.body.id, undefined);
+  const list = await request(app).get("/admin/customers").set("Authorization", OFFICER).expect(200);
+  assert.equal(list.body.length, 0);
+});
+
+test("an officer can reject, and only files under review are decided", async () => {
+  const { app, registry } = setup();
+  const auth = { Authorization: `Bearer ${await login(app, Keypair.random())}` };
+  const res = await request(app).put("/customer").set(auth).send({ first_name: "Ana" }).expect(202);
+  await request(app)
+    .post(`/admin/customers/${res.body.id}/decision`)
+    .set("Authorization", OFFICER)
+    .send({ decision: "ACCEPTED" })
+    .expect(409);
+  await request(app).put("/customer").set(auth).send(donorFields).expect(202);
+  await request(app)
+    .post(`/admin/customers/${res.body.id}/decision`)
+    .set("Authorization", OFFICER)
+    .send({ decision: "REJECTED", message: "Document does not match" })
+    .expect(200);
+  const view = await request(app).get("/customer").set(auth).expect(200);
+  assert.equal(view.body.status, "REJECTED");
+  assert.equal(view.body.message, "Document does not match");
+  assert.equal(registry.calls.length, 0);
+});
+
+test("stellar.toml announces the SEP-10 and SEP-12 endpoints", async () => {
+  const { app } = setup();
+  const res = await request(app).get("/.well-known/stellar.toml").expect(200);
+  assert.match(res.text, /KYC_SERVER = "http:\/\/kyc\.test"/);
+  assert.match(res.text, /WEB_AUTH_ENDPOINT = "http:\/\/kyc\.test\/auth"/);
+  assert.match(res.text, /SIGNING_KEY = "G[A-Z2-7]{55}"/);
+});

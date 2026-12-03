@@ -8,6 +8,19 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- `identity-registry` 0.1.0 (`identity-registry/1`): KYC/KYB attestations issued by verifiers a
+  two-signer council accredits; levels, expiry, revocation, `is_verified` and `status`; no
+  personal data on the ledger. Specified in `docs/identity.md`; ADR 0004.
+- `budget-treasury` 0.5.0: optional compliance policy (`SetCompliance`, `ClearCompliance`,
+  `compliance()`), so `fund` only accepts donors verified by an identity registry;
+  `compliance_set` event; errors `DonorNotVerified` (17) and `InvalidPolicy` (18); storage key
+  `Compliance`. Without a policy, behaviour is unchanged.
+- `truway-common`: `IdentityKind` and `IdentityRegistryClient`.
+- `services/sep12-kyc-server`: reference SEP-1, SEP-10 and SEP-12 server for donors (KYC) and
+  foundations (KYB), with NIT check digits, watchlist screening, officer review, evidence
+  records and on-chain attestation of the foundation's treasury.
+- TypeScript client for `identity-registry` in `bindings/typescript/identity-registry`.
+
 - `budget-treasury` 0.4.0, reference implementation of Proof of Spend (`proof-of-spend/1`):
   budget lines per project, line and funding source with an accounting code and a currency;
   `RecordExpense` for expenses paid outside the ledger and `Pay` for payments from funds held in

@@ -27,6 +27,20 @@ Keys are the variants of `DataKey` in
 | `Line(LineKey)` | persistent | `BudgetLine` | One entry per project, line and funding source |
 | `Funds(FundKey)` | persistent | `i128` | One entry per project and funding source |
 | `Receipt(hash)` | persistent | Proposal id that used the document | Enforces single use of each supporting document |
+| `Compliance` | instance | `Compliance { registry, min_level }`, absent when anyone may fund | Read by every `fund` |
+
+## Layout of `identity-registry`
+
+Keys are the variants of `DataKey` in
+[`storage.rs`](../contracts/identity-registry/src/storage.rs).
+
+| Key | Storage | Value | Why there |
+|---|---|---|---|
+| `Admins` | instance | `Vec<Address>`, 2 to 16 entries | Read by every proposal |
+| `Verifiers` | instance | `Map<Address, Accreditation>`, at most 32 entries | Read by every `attest` and `is_verified` |
+| `NextId` | instance | Next proposal id | Read by every proposal |
+| `Proposal(id)` | persistent | `Proposal` | One entry per proposal |
+| `Attestation(AttestationKey)` | persistent | `Attestation` | One entry per subject and kind; a new attestation replaces it |
 
 ## Entries that are not written again
 
