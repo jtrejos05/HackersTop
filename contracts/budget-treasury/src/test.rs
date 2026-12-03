@@ -1263,3 +1263,32 @@ fn a_donor_only_policy_leaves_payees_unchecked() {
     pass(&c, &pay(&c, funder_a(&c.env), 300_0000000, id(&c.env, 60)));
     assert_eq!(c.token.balance(&c.supplier), 300_0000000);
 }
+
+#[test]
+fn a_payee_revoked_before_approval_is_not_paid() {
+    let c = setup();
+    usdc_line(&c);
+    let k = registry(&c);
+    require_verified_payees(&c, &k, 1);
+    verify(&c, &k, &c.supplier, identity_registry::IdentityKind::Kyb, 1);
+    let pid = c.client.propose(
+        &c.coordinator,
+        &pay(&c, funder_a(&c.env), 300_0000000, id(&c.env, 60)),
+    );
+
+    k.registry.revoke(
+        &k.verifier,
+        &c.supplier,
+        &identity_registry::IdentityKind::Kyb,
+        &symbol_short!("sanctions"),
+    );
+    assert_eq!(
+        c.client.try_approve(&c.approver, &pid),
+        Err(Ok(Error::PayeeNotVerified))
+    );
+    assert_eq!(
+        c.client.proposal(&pid).unwrap().status,
+        ProposalStatus::Pending
+    );
+    assert_eq!(c.token.balance(&c.supplier), 0);
+}
