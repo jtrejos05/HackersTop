@@ -492,6 +492,35 @@ fn a_revoked_donor_is_verified_again_only_by_a_new_attestation() {
 }
 
 #[test]
+fn revoking_kyc_leaves_the_kyb_of_the_same_address() {
+    let c = setup();
+    // A company that donates holds both a KYC and a KYB attestation.
+    c.client.attest(
+        &c.verifier,
+        &c.donor,
+        &claim(&c.env, IdentityKind::Kyc, LEVEL_BASIC),
+    );
+    c.client.attest(
+        &c.verifier,
+        &c.donor,
+        &claim(&c.env, IdentityKind::Kyb, LEVEL_BASIC),
+    );
+    c.client.revoke(
+        &c.verifier,
+        &c.donor,
+        &IdentityKind::Kyc,
+        &symbol_short!("fraud"),
+    );
+    assert_eq!(
+        c.client.status(&c.donor, &IdentityKind::Kyc),
+        IdentityStatus::Revoked
+    );
+    assert!(c
+        .client
+        .is_verified(&c.donor, &IdentityKind::Kyb, &LEVEL_BASIC));
+}
+
+#[test]
 fn the_council_revokes_any_attestation() {
     let c = setup();
     c.client.attest(
