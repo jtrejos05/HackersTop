@@ -11,7 +11,8 @@ contract:
 | `BUMP_TO` | 120 days (2,073,600 ledgers) |
 
 Every write extends the entry it touches and the contract instance, which also extends the
-contract code. Reads extend nothing.
+contract code. Reads extend nothing, with one exception: `identity-registry` keeps an attestation
+until it expires (below).
 
 ## Layout of `budget-treasury`
 
@@ -41,6 +42,12 @@ Keys are the variants of `DataKey` in
 | `NextId` | instance | Next proposal id | Read by every proposal |
 | `Proposal(id)` | persistent | `Proposal` | One entry per proposal |
 | `Attestation(AttestationKey)` | persistent | `Attestation` | One entry per subject and kind; a new attestation replaces it |
+| `Blocked(AttestationKey)` | persistent | `true`, absent when not blocked | Set by a council `Revoke`, removed by `Unblock` |
+
+An attestation is valid for up to two years, longer than `BUMP_TO`. `attest` extends its entry
+to cover `expires_at` (plus a day), capped at the network's maximum TTL, and every
+`is_verified` that answers yes tops it up once it has fallen a month short. The caller of that
+`is_verified` (a donor's `fund`, for example) pays the small rent.
 
 ## Entries that are not written again
 

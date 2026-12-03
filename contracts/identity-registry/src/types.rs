@@ -106,8 +106,12 @@ pub enum Action {
     AddAdmin(Address),
     RemoveAdmin(Address),
     /// Revokes an attestation, e.g. when its verifier is gone or a fraud is
-    /// found after the fact.
+    /// found after the fact. The subject is also blocked: no verifier can
+    /// attest it again for that kind until the council unblocks it.
     Revoke(AttestationKey),
+    /// Lifts the block a council `Revoke` left, so verifiers may attest the
+    /// subject again. Does not restore the revoked attestation.
+    Unblock(AttestationKey),
     Upgrade(BytesN<32>),
 }
 
@@ -162,4 +166,7 @@ pub enum Error {
     SelfAttestation = 12,
     /// An accreditation must allow at least one kind.
     InvalidAccreditation = 13,
+    /// The council revoked this subject for this kind: only the council can
+    /// allow a new attestation (`Unblock`).
+    BlockedByCouncil = 14,
 }

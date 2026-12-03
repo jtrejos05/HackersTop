@@ -6,8 +6,9 @@ use truway_common::identity::{IdentityKind, LEVEL_ENHANCED};
 use truway_common::ttl;
 
 use crate::events::{
-    AdminAdded, AdminRemoved, ContractUpgraded, IdentityAttested, IdentityRevoked, ProposalCreated,
-    ProposalExecuted, ProposalRejected, VerifierAccredited, VerifierRemoved,
+    AdminAdded, AdminRemoved, ContractUpgraded, IdentityAttested, IdentityRevoked,
+    IdentityUnblocked, ProposalCreated, ProposalExecuted, ProposalRejected, VerifierAccredited,
+    VerifierRemoved,
 };
 use crate::storage;
 use crate::types::{
@@ -40,6 +41,7 @@ fn kind_of(action: &Action) -> Symbol {
         Action::AddAdmin(_) => symbol_short!("add_admin"),
         Action::RemoveAdmin(_) => symbol_short!("rm_admin"),
         Action::Revoke(_) => symbol_short!("revoke"),
+        Action::Unblock(_) => symbol_short!("unblock"),
         Action::Upgrade(_) => symbol_short!("upgrade"),
     }
 }
@@ -103,6 +105,13 @@ fn validate(env: &Env, action: &Action) -> Result<(), Error> {
         Action::AddAdmin(a) => admins_with(env, a).map(|_| ()),
         Action::RemoveAdmin(a) => admins_without(env, a).map(|_| ()),
         Action::Revoke(k) => check_revoke(env, k).map(|_| ()),
+        Action::Unblock(k) => {
+            if storage::is_blocked(env, k) {
+                Ok(())
+            } else {
+                Err(Error::NotFound)
+            }
+        }
         Action::Upgrade(_) => Ok(()),
     }
 }
@@ -127,6 +136,16 @@ fn status_of(
         return IdentityStatus::Expired;
     }
     IdentityStatus::Verified
+}
+
+/// The level an attestation counts for now: never above what its verifier
+/// may attest today, so lowering a verifier's `max_level` also lowers what
+/// it attested before.
+fn effective_level(a: &Attestation, verifiers: &Map<Address, Accreditation>) -> u32 {
+    verifiers
+        .get(a.verifier.clone())
+        .map(|acc| a.level.min(acc.max_level))
+        .unwrap_or(0)
 }
 
 fn revoke_now(env: &Env, key: &AttestationKey, by: &Address, reason: Symbol) -> Result<(), Error> {
@@ -190,6 +209,13 @@ impl IdentityRegistry {
         if subject == verifier {
             return Err(Error::SelfAttestation);
         }
+        let key = AttestationKey {
+            subject: subject.clone(),
+            kind: claim.kind,
+        };
+        if storage::is_blocked(&env, &key) {
+            return Err(Error::BlockedByCouncil);
+        }
         let zero = [0u8; 32];
         if claim.subject_ref.to_array() == zero || claim.evidence_hash.to_array() == zero {
             return Err(Error::EvidenceRequired);
@@ -198,10 +224,6 @@ impl IdentityRegistry {
         if claim.expires_at <= now || claim.expires_at - now > MAX_VALIDITY_SECS {
             return Err(Error::InvalidExpiry);
         }
-        let key = AttestationKey {
-            subject: subject.clone(),
-            kind: claim.kind,
-        };
         storage::set_attestation(
             &env,
             &key,
@@ -369,6 +391,15 @@ impl IdentityRegistry {
             }
             Action::Revoke(k) => {
                 revoke_now(env, k, approver, symbol_short!("council"))?;
+                storage::set_blocked(env, k, true);
+            }
+            Action::Unblock(k) => {
+                storage::set_blocked(env, k, false);
+                IdentityUnblocked {
+                    subject: k.subject.clone(),
+                    kind: k.kind,
+                }
+                .publish(env);
             }
             Action::Upgrade(hash) => {
                 ContractUpgraded {
@@ -388,16 +419,27 @@ impl IdentityRegistry {
     // ---- Reads ----
 
     /// True when `subject` holds a valid attestation of `kind` at
-    /// `min_level` or above. This is what treasuries call before accepting
-    /// funds, and what a donor's wallet calls before donating.
+    /// `min_level` or above (capped at its verifier's current `max_level`).
+    /// This is what treasuries call before accepting funds, and what a
+    /// donor's wallet calls before donating. A yes keeps the attestation on
+    /// the ledger until it expires.
     pub fn is_verified(env: Env, subject: Address, kind: IdentityKind, min_level: u32) -> bool {
-        match storage::attestation(&env, &AttestationKey { subject, kind }) {
-            Some(a) => {
-                a.level >= min_level
-                    && status_of(&env, &a, &storage::verifiers(&env)) == IdentityStatus::Verified
-            }
-            None => false,
+        let key = AttestationKey { subject, kind };
+        let Some(a) = storage::attestation(&env, &key) else {
+            return false;
+        };
+        let verifiers = storage::verifiers(&env);
+        let yes = effective_level(&a, &verifiers) >= min_level
+            && status_of(&env, &a, &verifiers) == IdentityStatus::Verified;
+        if yes {
+            storage::keep_attestation(&env, &key, a.expires_at);
         }
+        yes
+    }
+
+    /// Whether the council blocks new attestations of `subject` for `kind`.
+    pub fn is_blocked(env: Env, subject: Address, kind: IdentityKind) -> bool {
+        storage::is_blocked(&env, &AttestationKey { subject, kind })
     }
 
     /// Where `subject` stands for `kind`.

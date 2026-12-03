@@ -7,6 +7,9 @@
 
 use soroban_sdk::{Env, IntoVal, Val};
 
+/// Seconds between ledgers, roughly.
+pub const SECS_PER_LEDGER: u64 = 5;
+
 /// Ledgers closed in one day, at roughly five seconds per ledger.
 pub const DAY_IN_LEDGERS: u32 = 17_280;
 
