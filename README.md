@@ -43,10 +43,13 @@ removed once the platform no longer calls them.
   admins set a compliance policy refuses funds from anyone else.
 - **How does a donor know the foundation is real?** The foundation completes KYB and its
   treasury contract is attested, with a hash of its NIT anyone can recompute from public records.
+- **How does a funder know who gets paid?** With `payees` in its policy, the treasury pays only
+  suppliers the registry verifies.
 
 The reference verifier is [`services/sep12-kyc-server`](services/sep12-kyc-server): SEP-10
 authentication, SEP-12 customer files with SEP-9 fields, NIT check digits, officer review and
-on-chain attestation.
+on-chain attestation. [`examples/identity-check`](examples/identity-check) checks any address
+against the registry and a treasury's policy, without an account.
 
 ## How it fits together
 
