@@ -54,13 +54,14 @@ so it does not depend on this crate. Two admins of the treasury set the policy:
 
 ```bash
 stellar contract invoke --id <TREASURY> --source admin1 --network testnet -- \
-  propose --proposer <ADMIN1> --action '{"SetCompliance":{"registry":"<REGISTRY>","min_level":1}}'
+  propose --proposer <ADMIN1> --action '{"SetCompliance":{"registry":"<REGISTRY>","min_level":1,"payees":true}}'
 stellar contract invoke --id <TREASURY> --source admin2 --network testnet -- \
   approve --approver <ADMIN2> --id <PROPOSAL_ID>
 ```
 
 From then on `fund` fails with `DonorNotVerified` (17) for donors without a valid `Kyc` or `Kyb`
-attestation at that level.
+attestation at that level, and, with `"payees":true`, `Pay` fails with `PayeeNotVerified` (19)
+for recipients without one. Use `"payees":false` to check donors only.
 
 ## Build, test and deploy
 
