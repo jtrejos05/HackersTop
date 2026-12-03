@@ -458,6 +458,40 @@ fn the_issuing_verifier_revokes_its_attestation() {
 }
 
 #[test]
+fn a_revoked_donor_is_verified_again_only_by_a_new_attestation() {
+    let c = setup();
+    c.client.attest(
+        &c.verifier,
+        &c.donor,
+        &claim(&c.env, IdentityKind::Kyc, LEVEL_BASIC),
+    );
+    c.client.revoke(
+        &c.verifier,
+        &c.donor,
+        &IdentityKind::Kyc,
+        &symbol_short!("docs_exp"),
+    );
+    assert!(!c
+        .client
+        .is_verified(&c.donor, &IdentityKind::Kyc, &LEVEL_BASIC));
+
+    // The donor renews their documents and passes a new SEP-12 review.
+    c.env.ledger().set_timestamp(NOW + DAY);
+    let mut renewed = claim(&c.env, IdentityKind::Kyc, LEVEL_BASIC);
+    renewed.evidence_hash = h(&c.env, 9);
+    renewed.expires_at = NOW + DAY + 365 * DAY;
+    c.client.attest(&c.verifier, &c.donor, &renewed);
+
+    assert!(c
+        .client
+        .is_verified(&c.donor, &IdentityKind::Kyc, &LEVEL_BASIC));
+    let a = c.client.attestation(&c.donor, &IdentityKind::Kyc).unwrap();
+    assert_eq!(a.revoked_at, 0);
+    assert_eq!(a.issued_at, NOW + DAY);
+    assert_eq!(a.evidence_hash, h(&c.env, 9));
+}
+
+#[test]
 fn the_council_revokes_any_attestation() {
     let c = setup();
     c.client.attest(
