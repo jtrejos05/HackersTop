@@ -1292,3 +1292,21 @@ fn a_payee_revoked_before_approval_is_not_paid() {
     );
     assert_eq!(c.token.balance(&c.supplier), 0);
 }
+
+#[test]
+fn the_payee_level_follows_the_policy() {
+    let c = setup();
+    usdc_line(&c);
+    let k = registry(&c);
+    require_verified_payees(&c, &k, 2);
+    let payment = pay(&c, funder_a(&c.env), 300_0000000, id(&c.env, 60));
+
+    verify(&c, &k, &c.supplier, identity_registry::IdentityKind::Kyb, 1);
+    assert_eq!(
+        c.client.try_propose(&c.coordinator, &payment),
+        Err(Ok(Error::PayeeNotVerified))
+    );
+    verify(&c, &k, &c.supplier, identity_registry::IdentityKind::Kyb, 2);
+    pass(&c, &payment);
+    assert_eq!(c.token.balance(&c.supplier), 300_0000000);
+}
