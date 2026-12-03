@@ -383,6 +383,26 @@ fn an_attestation_expires() {
         .is_verified(&c.donor, &IdentityKind::Kyc, &LEVEL_ENHANCED));
 }
 
+#[test]
+fn a_donor_stays_verified_until_the_expiry_second() {
+    let c = setup();
+    let x = claim(&c.env, IdentityKind::Kyc, LEVEL_BASIC);
+    c.client.attest(&c.verifier, &c.donor, &x);
+    c.env.ledger().set_timestamp(x.expires_at - 1);
+    assert!(c
+        .client
+        .is_verified(&c.donor, &IdentityKind::Kyc, &LEVEL_BASIC));
+    // `expires_at` is the first second the attestation no longer counts.
+    c.env.ledger().set_timestamp(x.expires_at);
+    assert!(!c
+        .client
+        .is_verified(&c.donor, &IdentityKind::Kyc, &LEVEL_BASIC));
+    assert_eq!(
+        c.client.status(&c.donor, &IdentityKind::Kyc),
+        IdentityStatus::Expired
+    );
+}
+
 // ---- Revoking ----
 
 #[test]
