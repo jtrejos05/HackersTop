@@ -188,3 +188,11 @@ test("identity document numbers follow their type", () => {
   bad({ id_type: "passport", id_number: "AB1" });
   bad({ id_type: "passport", id_number: "AB#123456" });
 });
+
+test("a treasury is a Stellar contract id", () => {
+  const contract = "C" + "A".repeat(55);
+  assert.deepEqual(validateFields({ stellar_treasury: contract }), {});
+  for (const treasury of ["G" + "A".repeat(55), "c" + "a".repeat(55), contract + "A", "C" + "1".repeat(55)]) {
+    assert.deepEqual(Object.keys(validateFields({ stellar_treasury: treasury })), ["stellar_treasury"]);
+  }
+});
