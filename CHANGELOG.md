@@ -22,6 +22,11 @@ All notable changes to this project are documented here. The format follows
   foundations (KYB), with NIT check digits, watchlist screening, officer review, evidence
   records and on-chain attestation of the foundation's treasury.
 - TypeScript client for `identity-registry` in `bindings/typescript/identity-registry`.
+- `identity-registry`: a council `Revoke` blocks the subject until an `Unblock` proposal
+  (`BlockedByCouncil` (14), `identity_unblocked`, `is_blocked`); `is_verified` caps the level at
+  the verifier's current `max_level`; attestations stay on the ledger until they expire.
+- `services/sep12-kyc-server`: new data on an accepted customer revokes its attestations
+  (`updated`), and a rejection revokes anything still active.
 
 - `budget-treasury` 0.4.0, reference implementation of Proof of Spend (`proof-of-spend/1`):
   budget lines per project, line and funding source with an accounting code and a currency;

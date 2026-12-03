@@ -1,12 +1,15 @@
 extern crate std;
 
 use crate::{
-    Accreditation, Action, AttestationKey, Claim, Error, IdentityAttested, IdentityKind,
-    IdentityRegistry, IdentityRegistryClient, IdentityRevoked, IdentityStatus, ProposalStatus,
-    VerifierChange, LEVEL_BASIC, LEVEL_ENHANCED, MAX_ADMINS, MAX_VALIDITY_SECS, MAX_VERIFIERS,
+    Accreditation, Action, AttestationKey, Claim, DataKey, Error, IdentityAttested, IdentityKind,
+    IdentityRegistry, IdentityRegistryClient, IdentityRevoked, IdentityStatus, IdentityUnblocked,
+    ProposalStatus, VerifierChange, LEVEL_BASIC, LEVEL_ENHANCED, MAX_ADMINS, MAX_VALIDITY_SECS,
+    MAX_VERIFIERS,
 };
+use soroban_sdk::testutils::storage::Persistent as _;
 use soroban_sdk::testutils::{Address as _, Events as _, Ledger as _};
 use soroban_sdk::{symbol_short, vec, xdr, Address, BytesN, Env, Event, String, Vec};
+use truway_common::ttl::{DAY_IN_LEDGERS, SECS_PER_LEDGER};
 
 const DAY: u64 = 24 * 60 * 60;
 const NOW: u64 = 1_800_000_000;
@@ -549,6 +552,150 @@ fn the_council_revokes_any_attestation() {
         ),
         Err(Ok(Error::InvalidState))
     );
+}
+
+#[test]
+fn a_council_revocation_blocks_new_attestations_until_unblocked() {
+    let c = setup();
+    let x = claim(&c.env, IdentityKind::Kyc, LEVEL_BASIC);
+    c.client.attest(&c.verifier, &c.donor, &x);
+    let key = AttestationKey {
+        subject: c.donor.clone(),
+        kind: IdentityKind::Kyc,
+    };
+    pass(&c, &Action::Revoke(key.clone()));
+    assert!(c.client.is_blocked(&c.donor, &IdentityKind::Kyc));
+
+    // Neither the same verifier nor another one can verify the donor again.
+    let other = Address::generate(&c.env);
+    accredit(&c, &other, accreditation(&c.env, true, false, LEVEL_BASIC));
+    for v in [&c.verifier, &other] {
+        assert_eq!(
+            c.client.try_attest(v, &c.donor, &x),
+            Err(Ok(Error::BlockedByCouncil))
+        );
+    }
+    // The block is per kind: the KYB of the same address is not affected.
+    c.client.attest(
+        &c.verifier,
+        &c.donor,
+        &claim(&c.env, IdentityKind::Kyb, LEVEL_BASIC),
+    );
+
+    // Only the council lifts it, and only once.
+    pass(&c, &Action::Unblock(key.clone()));
+    let addr = c.client.address.clone();
+    let events = c.env.events().all().filter_by_contract(&addr);
+    assert_eq!(
+        events.events()[0],
+        IdentityUnblocked {
+            subject: c.donor.clone(),
+            kind: IdentityKind::Kyc,
+        }
+        .to_xdr(&c.env, &addr)
+    );
+    assert!(!c.client.is_blocked(&c.donor, &IdentityKind::Kyc));
+    assert_eq!(
+        c.client.try_propose(&c.alice, &Action::Unblock(key)),
+        Err(Ok(Error::NotFound))
+    );
+    // Unblocking does not restore the old attestation: a new one is needed.
+    assert_eq!(
+        c.client.status(&c.donor, &IdentityKind::Kyc),
+        IdentityStatus::Revoked
+    );
+    c.client.attest(&other, &c.donor, &x);
+    assert!(c
+        .client
+        .is_verified(&c.donor, &IdentityKind::Kyc, &LEVEL_BASIC));
+}
+
+#[test]
+fn a_verifier_revocation_does_not_block() {
+    let c = setup();
+    let x = claim(&c.env, IdentityKind::Kyc, LEVEL_BASIC);
+    c.client.attest(&c.verifier, &c.donor, &x);
+    c.client.revoke(
+        &c.verifier,
+        &c.donor,
+        &IdentityKind::Kyc,
+        &symbol_short!("docs_exp"),
+    );
+    assert!(!c.client.is_blocked(&c.donor, &IdentityKind::Kyc));
+    c.client.attest(&c.verifier, &c.donor, &x);
+}
+
+#[test]
+fn lowering_a_verifier_level_lowers_what_it_attested() {
+    let c = setup();
+    c.client.attest(
+        &c.verifier,
+        &c.donor,
+        &claim(&c.env, IdentityKind::Kyc, LEVEL_ENHANCED),
+    );
+    assert!(c
+        .client
+        .is_verified(&c.donor, &IdentityKind::Kyc, &LEVEL_ENHANCED));
+
+    accredit(
+        &c,
+        &c.verifier,
+        accreditation(&c.env, true, true, LEVEL_BASIC),
+    );
+    assert!(!c
+        .client
+        .is_verified(&c.donor, &IdentityKind::Kyc, &LEVEL_ENHANCED));
+    assert!(c
+        .client
+        .is_verified(&c.donor, &IdentityKind::Kyc, &LEVEL_BASIC));
+
+    // Raised again, the attestation counts at its own level once more.
+    accredit(
+        &c,
+        &c.verifier,
+        accreditation(&c.env, true, true, LEVEL_ENHANCED),
+    );
+    assert!(c
+        .client
+        .is_verified(&c.donor, &IdentityKind::Kyc, &LEVEL_ENHANCED));
+}
+
+#[test]
+fn an_attestation_stays_on_the_ledger_until_it_expires() {
+    let c = setup();
+    let x = claim(&c.env, IdentityKind::Kyc, LEVEL_BASIC);
+    c.client.attest(&c.verifier, &c.donor, &x);
+    let key = DataKey::Attestation(AttestationKey {
+        subject: c.donor.clone(),
+        kind: IdentityKind::Kyc,
+    });
+    let addr = c.client.address.clone();
+    let ttl = || {
+        c.env
+            .as_contract(&addr, || c.env.storage().persistent().get_ttl(&key))
+    };
+    let max = c.env.as_contract(&addr, || c.env.storage().max_ttl());
+    let lifetime = ((x.expires_at - NOW) / SECS_PER_LEDGER) as u32;
+    assert!(
+        ttl() >= lifetime.min(max - 1),
+        "ttl {} < {}",
+        ttl(),
+        lifetime
+    );
+
+    // A yes from is_verified tops it up once it has run low.
+    let before = ttl();
+    let days = 60;
+    c.env.ledger().with_mut(|l| {
+        l.sequence_number += days * DAY_IN_LEDGERS;
+        l.timestamp += u64::from(days * DAY_IN_LEDGERS) * SECS_PER_LEDGER;
+    });
+    assert!(c
+        .client
+        .is_verified(&c.donor, &IdentityKind::Kyc, &LEVEL_BASIC));
+    assert!(ttl() >= before - days * DAY_IN_LEDGERS);
+    let left = ((x.expires_at - c.env.ledger().timestamp()) / SECS_PER_LEDGER) as u32;
+    assert!(ttl() >= left.min(max - 1));
 }
 
 #[test]

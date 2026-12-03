@@ -25,8 +25,9 @@ mod test;
 
 pub use contract::{IdentityRegistry, IdentityRegistryClient, MAX_ADMINS, MAX_VERIFIERS};
 pub use events::{
-    AdminAdded, AdminRemoved, ContractUpgraded, IdentityAttested, IdentityRevoked, ProposalCreated,
-    ProposalExecuted, ProposalRejected, VerifierAccredited, VerifierRemoved,
+    AdminAdded, AdminRemoved, ContractUpgraded, IdentityAttested, IdentityRevoked,
+    IdentityUnblocked, ProposalCreated, ProposalExecuted, ProposalRejected, VerifierAccredited,
+    VerifierRemoved,
 };
 pub use storage::DataKey;
 pub use truway_common::identity::{IdentityKind, LEVEL_BASIC, LEVEL_ENHANCED};

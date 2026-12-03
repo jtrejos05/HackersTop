@@ -1,6 +1,6 @@
 # Truway Soroban Contracts
 
-[![CI](https://github.com/truway-xyz/soroban-contracts/actions/workflows/ci.yml/badge.svg)](https://github.com/truway-xyz/soroban-contracts/actions/workflows/ci.yml)
+[![CI](https://github.com/jtrejos05/HackersTop/actions/workflows/ci.yml/badge.svg)](https://github.com/jtrejos05/HackersTop/actions/workflows/ci.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![Docs](https://img.shields.io/badge/docs-truway.gitbook.io-1E42D8.svg)](https://truway.gitbook.io/docs)
 
@@ -9,8 +9,72 @@ Stellar, and the contract that implements it. Truway traces how funds are budget
 and spent down to the last mile; these contracts keep that record on Stellar, where any funder,
 auditor or public official can check it without asking Truway.
 
-> **Status: pre-release, testnet only.** `budget-treasury` runs on testnet (see
-> [`deployments/testnet.json`](deployments/testnet.json)). Interfaces may change before `v1.0.0`.
+> **Status: pre-release, testnet only.** `budget-treasury` and `identity-registry` run on testnet
+> (see [`deployments/testnet.json`](deployments/testnet.json)). Interfaces may change before
+> `v1.0.0`.
+
+## Legacy Ledger: KYC/KYB (equipo IdentificacionDonantes)
+
+Entrega del equipo **IdentificacionDonantes** para el bounty KYC/KYB de
+[Legacy Ledger](https://www.thebafnetwork.com/hackathons/co/legacy-ledger) (Truway, The BAF
+Network, Stellar). Este repositorio es un fork de
+[truway-xyz/soroban-contracts](https://github.com/truway-xyz/soroban-contracts): Proof of Spend y
+el tesoro base vienen de ahí. Lo que construyó el equipo responde la pregunta del reto, *¿cómo
+sabe una fundación quién le dona, y cómo sabe un donante que la fundación es real?*
+
+- **La fundación sabe quién le dona.** Un verificador acreditado revisa al donante con SEP-12
+  (KYC si es persona, KYB si es empresa) y lo atesta en `identity-registry`. El tesoro de la
+  fundación rechaza en cadena el dinero de direcciones no verificadas.
+- **El donante sabe que la fundación es real.** El tesoro de la fundación tiene su propio KYB,
+  con `sha256("kyb:COL:<NIT>")`, que cualquiera recalcula desde el RUES o el RUT. El verificador de
+  referencia solo lo atesta si la cadena confirma que quien hizo el KYB administra ese tesoro.
+- **Todos saben a quién se le paga.** El tesoro puede exigir además que cada proveedor que recibe
+  un pago esté verificado.
+
+| Qué construyó el equipo | Dónde |
+|---|---|
+| Registro de verificaciones: un consejo de dos firmas acredita verificadores; niveles, vencimiento, revocación y bloqueo por el consejo; sin datos personales en el ledger | [`contracts/identity-registry`](contracts/identity-registry) |
+| Política de cumplimiento del tesoro: solo donantes verificados (`DonorNotVerified`, 17) y, si se pide, solo beneficiarios verificados (`PayeeNotVerified`, 19) | [`contracts/budget-treasury`](contracts/budget-treasury) 0.5.0 |
+| Verificador de referencia SEP-1, SEP-10 y SEP-12: dígito de verificación del NIT (DIAN), cédula como HMAC, listas restrictivas, revisión por un oficial, expediente sellado para auditoría | [`services/sep12-kyc-server`](services/sep12-kyc-server) |
+| Consulta sin cuenta: ¿esta dirección está verificada?, ¿puede donar o recibir pagos de este tesoro? | [`examples/identity-check`](examples/identity-check) |
+| Demo completa en testnet, reproducible | [`scripts/demo-identity.sh`](scripts/demo-identity.sh) |
+| Especificación, decisión de diseño y privacidad (Ley 1581, SARLAFT) | [`docs/identity.md`](docs/identity.md), [ADR 0004](docs/adr/0004-kyc-kyb-attestations.md) |
+
+### En testnet, verificable ya
+
+`identity-registry` [`CBJDEH…UVCX`](https://stellar.expert/explorer/testnet/contract/CBJDEHAIIJA4QC4USEY4Z7GY5WA3T3V56KH74TMHXGUHERHMU27EUVCX) y el tesoro de una fundación de demo [`CBUZAD…3EH6`](https://stellar.expert/explorer/testnet/contract/CBUZADQPT5S4PJEXRJPI6QCJ2PIRSSK3ZIUCPBLH7XCVBDQTYL433EH6) (budget-treasury 0.5.0, en
+XLM, exige donantes y beneficiarios verificados). Todos los datos son de demo; el NIT
+`900123456-8` es inventado.
+
+| Paso | Evidencia |
+|---|---|
+| El consejo acredita un verificador KYC/KYB (dos firmas) | [propuesta](https://stellar.expert/explorer/testnet/tx/1dc5018ef2fa280780ae4afaf6c87bff036804873e42f80687d764e10969911c) · [aprobación](https://stellar.expert/explorer/testnet/tx/f9d1fbd36a32209339d03ee8c3c4ce2fb0251c37f9e7358ec7f3cb664ab739be) |
+| El verificador atesta al donante (KYC), a un proveedor (KYB) y al tesoro de la fundación (KYB, con el hash de su NIT) | [donante](https://stellar.expert/explorer/testnet/tx/34f2d5d3f047993db6410c3e543175777ca50aa1fe730ef86263121b782427de) · [proveedor](https://stellar.expert/explorer/testnet/tx/e096c0937924f5780d7a1aff960fa1e0d43119d02f1a8fc31a5c12b0adbcc6c9) · [fundación](https://stellar.expert/explorer/testnet/tx/01fab7007adca465ac4f361f266bffaf30e7daf7e0ee2f9072863590f9307f3a) |
+| Dos miembros de la fundación exigen donantes y beneficiarios verificados | [propuesta](https://stellar.expert/explorer/testnet/tx/6b80bde316448989e4ea0b5ac6160116f61af47c8a38e235956bf35307ad7934) · [aprobación](https://stellar.expert/explorer/testnet/tx/9f14e3f9c92830a0b17e4e6719e76eefead7a5d678c42571c2e4ecb43675b691) |
+| Un donante verificado dona 20 XLM | [donación](https://stellar.expert/explorer/testnet/tx/fa72db5465688d37a7d4728cb2b95a21397e8ed0b9269efffbb4be0e53d97c16) |
+| Un donante sin verificar intenta donar | Rechazado: `Error(Contract, #17)` `DonorNotVerified` |
+| La fundación paga 5 XLM al proveedor verificado (dos firmas) | [propuesta](https://stellar.expert/explorer/testnet/tx/372438804c9e2584f0b86ece4b9fe4222f5a6a370e7973adf9d4c217327839ba) · [pago](https://stellar.expert/explorer/testnet/tx/7a813d98f842074d0672a73beff15d9854c7517b766544747f9f62d294f9a458) |
+| Un pago a una dirección sin verificar | Rechazado al proponerlo: `Error(Contract, #19)` `PayeeNotVerified` |
+| El consejo revoca al donante | [propuesta](https://stellar.expert/explorer/testnet/tx/0e31f0b93cf8c392a2c09a64cdc89822db7fcc07d6b1639a32d546390c6757a2) · [aprobación](https://stellar.expert/explorer/testnet/tx/4c4832287862b2415abed052d34a1f9fbc8ca5737beff2f0102d9276a3c2cdc2) |
+| El donante revocado intenta donar, y el verificador intenta atestarlo de nuevo | Rechazados: `#17` `DonorNotVerified` y `#14` `BlockedByCouncil` |
+
+Los rechazos ocurren en la simulación, así que no llegan al ledger. Todo está registrado en
+[`deployments/testnet.json`](deployments/testnet.json).
+
+### Pruébalo
+
+Sin cuenta ni llaves, en tres comandos:
+
+```bash
+cd examples/identity-check && npm ci
+npm run check -- CBUZADQPT5S4PJEXRJPI6QCJ2PIRSSK3ZIUCPBLH7XCVBDQTYL433EH6 --treasury CBUZADQPT5S4PJEXRJPI6QCJ2PIRSSK3ZIUCPBLH7XCVBDQTYL433EH6
+npm run check -- GAJ4YHCDG7BDX73V2KPIULSAXFNVBPJ7PXKQE2LUU37ATZVVEUPSEDYW --treasury CBUZADQPT5S4PJEXRJPI6QCJ2PIRSSK3ZIUCPBLH7XCVBDQTYL433EH6
+```
+
+El primero muestra que el tesoro de la fundación tiene KYB verificado; el segundo, que el donante
+revocado por el consejo ya no puede donar. Para repetir toda la historia con contratos y cuentas
+nuevos: `scripts/demo-identity.sh` (Stellar CLI 27). Las pruebas: `make test` (contratos),
+`npm test` en `services/sep12-kyc-server` y en `examples/identity-check`.
 
 ## Proof of Spend
 
@@ -24,7 +88,7 @@ and anyone can rebuild a budget execution report or a general ledger from the ev
 | Contract | Status | What it does | Reference |
 |---|---|---|---|
 | `budget-treasury` | Active, testnet | Reference implementation of Proof of Spend: budget lines per funder, expenses and payments with two signers and a supporting document; optionally, only verified donors | [README](contracts/budget-treasury/README.md) |
-| `identity-registry` | New, not deployed | KYC/KYB attestations: accredited SEP-12 verifiers attest donors and foundations, with no personal data on the ledger | [README](contracts/identity-registry/README.md) |
+| `identity-registry` | New, testnet | KYC/KYB attestations: accredited SEP-12 verifiers attest donors and foundations, with no personal data on the ledger | [README](contracts/identity-registry/README.md) |
 | `fund-tracker` | Legacy | Budget allocated to each project, attested by the platform | [README](contracts/fund-tracker/README.md) |
 | `expense-anchor` | Legacy | Expenses anchored by the platform with the hash of their receipt | [README](contracts/expense-anchor/README.md) |
 | `sbt-badge` | Legacy | Non-transferable reputation badges | [README](contracts/sbt-badge/README.md) |
@@ -109,7 +173,7 @@ Published on purpose, so nobody has to discover them in the code.
   transfer or cash payment happened. `payment_ref` links the external evidence for auditors.
 - **Binding an address to a real person happens off the ledger**, by an accredited verifier.
   The ledger records that it happened (`identity-registry`), and treasuries can require it of
-  donors; members and payees are not checked on chain yet.
+  donors and payees; treasury members are not checked on chain yet.
 - **Governance is not final:** one admin approver besides the proposer can add members or
   replace the code; there is no timelock, no proposal expiry and no pause yet. Readers see every
   upgrade through `contract_upgraded`, emitted before the code changes.
@@ -170,8 +234,10 @@ to report one, and [`audits/`](audits/) for past reviews.
 - [x] Generated TypeScript client and deploy script
 - [x] KYC/KYB of donors and foundations: `identity-registry`, compliance policy in
   `budget-treasury`, reference SEP-12 server ([Identity](docs/identity.md))
-- [ ] Testnet deployment of `identity-registry` and an accredited verifier
-- [ ] KYB of payees (`Pay.to`) and of treasury members
+- [x] Testnet deployment of `identity-registry` and an accredited verifier
+  ([`scripts/demo-identity.sh`](scripts/demo-identity.sh))
+- [x] KYB of payees (`Pay.to`)
+- [ ] KYB of treasury members
 - [ ] Per-person signing in the platform (no demo signers)
 - [ ] Approval by several admins and a timelock for membership and code changes; proposal
   expiry; pause

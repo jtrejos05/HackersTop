@@ -33,6 +33,17 @@ pub struct IdentityRevoked {
     pub reason: Symbol,
 }
 
+/// Topics: `("identity_unblocked", subject)`. The council lifted the block
+/// its `Revoke` left (an `identity_revoked` with reason `council`): verifiers
+/// may attest the subject for `kind` again.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct IdentityUnblocked {
+    #[topic]
+    pub subject: Address,
+    pub kind: IdentityKind,
+}
+
 /// Topics: `("verifier_accredited", verifier)`. Also emitted when an
 /// accreditation changes.
 #[contractevent]

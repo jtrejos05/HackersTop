@@ -44,6 +44,12 @@ function checkAccount(value: unknown, a: Auth): void {
   }
 }
 
+/** What a submission can change: field values and file contents. */
+function snapshot(c: Customer): string {
+  const files = Object.entries(c.files).map(([k, f]) => [k, f.sha256]);
+  return JSON.stringify([c.fields, files]);
+}
+
 function typeOf(value: unknown): string {
   const t = value === undefined || value === "" ? DEFAULT_TYPE : String(value);
   if (!customerType(t)) {
@@ -106,6 +112,7 @@ export function createApp({ config, store, registry }: Deps) {
       c = store.find(a.account, a.memo, type) ?? store.create(a.account, a.memo, type);
     }
     const spec = customerType(c.type)!.fields;
+    const submitted = snapshot(c);
     for (const [k, v] of Object.entries(body)) {
       if (spec[k] && spec[k].type !== "binary" && typeof v === "string") c.fields[k] = v.trim();
     }
@@ -115,6 +122,15 @@ export function createApp({ config, store, registry }: Deps) {
       }
     }
     const before = c.status;
+    if (before === "ACCEPTED") {
+      if (snapshot(c) === submitted) {
+        res.status(202).json({ id: c.id });
+        return;
+      }
+      // The attestation vouches for the data that was reviewed. New data goes
+      // back to review, and the chain must not keep saying "verified" meanwhile.
+      await revokeAll(c, "updated", registry);
+    }
     recompute(c, config);
     store.save(c);
     if (c.status !== before) await notify(c, config);
@@ -214,6 +230,10 @@ export function createApp({ config, store, registry }: Deps) {
       await accept(c, res.locals.officer, config, store, registry);
     } else if (decision === "REJECTED") {
       reject(c, res.locals.officer, String(req.body?.message ?? ""), store);
+      // Nothing should be active by now; revoke anyway, so a rejected file
+      // can never stay verified on chain.
+      await revokeAll(c, "rejected", registry);
+      store.save(c);
     } else {
       throw new HttpError(400, "decision must be ACCEPTED or REJECTED");
     }

@@ -45,6 +45,67 @@
         "expense_proposed_by_field_operator": "https://stellar.expert/explorer/testnet/tx/a9c264a338569e8e731545035f31f98827b55089a621c96f6ee7b3c39eb43481",
         "expense_recorded_by_second_member": "https://stellar.expert/explorer/testnet/tx/ce2e11245a3c05612a1e2aa4f28eefd1961e6e0464fe03da29d5bb07b8b66c06"
       }
+    },
+    "identity-registry": {
+      "contract_id": "CBJDEHAIIJA4QC4USEY4Z7GY5WA3T3V56KH74TMHXGUHERHMU27EUVCX",
+      "source_commit": "f893074",
+      "deployed_at": "2026-12-03",
+      "admins": [
+        "GACLBHQPGXY2OOMKGMUR6T5QVQRLNSEIO3PTRVTCZH43N7KXQVY3BNG6",
+        "GAVBTMAXHGRO3Q2TJBIIK4RYL2OYBHCNGAIP7IH52HQLBH6732WNKDBR"
+      ],
+      "verifiers": {
+        "GATPY3AEFNLKZFJNSYQ2PKMDA5HZTKXYKLL2DPUOABAQQZZOEAINWHHO": {
+          "kyc": true,
+          "kyb": true,
+          "max_level": 2,
+          "home_domain": "kyc.example.org"
+        }
+      },
+      "event_schema": "identity-registry/1",
+      "build_verified": false,
+      "purpose": "Demo registry of scripts/demo-identity.sh. Council, verifier and subjects are throwaway testnet identities."
+    },
+    "budget-treasury-kyc-demo": {
+      "contract_id": "CBUZADQPT5S4PJEXRJPI6QCJ2PIRSSK3ZIUCPBLH7XCVBDQTYL433EH6",
+      "source_commit": "f893074",
+      "version": "0.5.0",
+      "deployed_at": "2026-12-03",
+      "admins": [
+        "GAHS4EPRRLI2LFEM77LKZLUXO2YUDW6JGWEPXWUOBVG3VIDWHQWZIVTK",
+        "GDMKJFVSWRAMPZJBNCNJKDKGQD5Q5GPAVPPJFZ3W7SVQWU4Z6MKOPRMH"
+      ],
+      "token": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      "token_symbol": "XLM",
+      "compliance": {
+        "registry": "CBJDEHAIIJA4QC4USEY4Z7GY5WA3T3V56KH74TMHXGUHERHMU27EUVCX",
+        "min_level": 1,
+        "payees": true
+      },
+      "foundation_kyb_subject_ref": "be84328862ed47d3182e836c6a6962a0feb4b35fd7da32c812a148dde62cd041",
+      "foundation_nit": "900123456-8 (demo, made up)",
+      "build_verified": false,
+      "purpose": "Demo treasury of a foundation that accepts only verified donors and pays only verified payees (scripts/demo-identity.sh).",
+      "evidence": {
+        "accredit_proposed": "https://stellar.expert/explorer/testnet/tx/1dc5018ef2fa280780ae4afaf6c87bff036804873e42f80687d764e10969911c",
+        "accredit_approved": "https://stellar.expert/explorer/testnet/tx/f9d1fbd36a32209339d03ee8c3c4ce2fb0251c37f9e7358ec7f3cb664ab739be",
+        "donor_verified_kyc": "https://stellar.expert/explorer/testnet/tx/34f2d5d3f047993db6410c3e543175777ca50aa1fe730ef86263121b782427de",
+        "supplier_verified_kyb": "https://stellar.expert/explorer/testnet/tx/e096c0937924f5780d7a1aff960fa1e0d43119d02f1a8fc31a5c12b0adbcc6c9",
+        "foundation_treasury_verified_kyb": "https://stellar.expert/explorer/testnet/tx/01fab7007adca465ac4f361f266bffaf30e7daf7e0ee2f9072863590f9307f3a",
+        "compliance_proposed": "https://stellar.expert/explorer/testnet/tx/6b80bde316448989e4ea0b5ac6160116f61af47c8a38e235956bf35307ad7934",
+        "compliance_approved": "https://stellar.expert/explorer/testnet/tx/9f14e3f9c92830a0b17e4e6719e76eefead7a5d678c42571c2e4ecb43675b691",
+        "budget_proposed": "https://stellar.expert/explorer/testnet/tx/5f72bc06f93bc5b3f105a7691a185530ac7a25733d734ddf44cac2513a19fe33",
+        "budget_approved": "https://stellar.expert/explorer/testnet/tx/420c5e42ecacaa36b7810ffc7126e493ab31818cac5cbad005ddb0c3ad3b8e90",
+        "verified_donor_funds": "https://stellar.expert/explorer/testnet/tx/fa72db5465688d37a7d4728cb2b95a21397e8ed0b9269efffbb4be0e53d97c16",
+        "unverified_donor_refused": "simulation error Error(Contract, #17)",
+        "payment_to_verified_supplier_proposed": "https://stellar.expert/explorer/testnet/tx/372438804c9e2584f0b86ece4b9fe4222f5a6a370e7973adf9d4c217327839ba",
+        "payment_to_verified_supplier_approved": "https://stellar.expert/explorer/testnet/tx/7a813d98f842074d0672a73beff15d9854c7517b766544747f9f62d294f9a458",
+        "payment_to_unverified_refused": "simulation error Error(Contract, #19)",
+        "council_revoke_proposed": "https://stellar.expert/explorer/testnet/tx/0e31f0b93cf8c392a2c09a64cdc89822db7fcc07d6b1639a32d546390c6757a2",
+        "council_revoke_approved": "https://stellar.expert/explorer/testnet/tx/4c4832287862b2415abed052d34a1f9fbc8ca5737beff2f0102d9276a3c2cdc2",
+        "revoked_donor_refused": "simulation error Error(Contract, #17)",
+        "revoked_donor_not_reattested": "simulation error Error(Contract, #14)"
+      }
     }
   },
   "retired": {

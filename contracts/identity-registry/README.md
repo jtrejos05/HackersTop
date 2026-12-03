@@ -24,9 +24,10 @@ personal data stays with the verifier.
 | `__constructor(admins)` | Creates the registry with at least two distinct admins |
 | `attest(verifier, subject, claim)` | Records `claim = {kind, level, subject_ref, evidence_hash, expires_at}` for `subject`, replacing an earlier one of the same kind |
 | `revoke(verifier, subject, kind, reason)` | Revokes an attestation the verifier issued |
-| `propose(proposer, action)` | `AccreditVerifier`, `RemoveVerifier`, `AddAdmin`, `RemoveAdmin`, `Revoke`, `Upgrade` |
+| `propose(proposer, action)` | `AccreditVerifier`, `RemoveVerifier`, `AddAdmin`, `RemoveAdmin`, `Revoke` (also blocks the subject), `Unblock`, `Upgrade` |
 | `approve(approver, id)`, `reject(admin, id)` | Decide a proposal |
-| `is_verified(subject, kind, min_level)` | True while valid: not expired, not revoked, level reached, verifier still accredited |
+| `is_verified(subject, kind, min_level)` | True while valid: not expired, not revoked, level reached (capped at the verifier's current `max_level`), verifier still accredited. A yes keeps the attestation on the ledger |
+| `is_blocked(subject, kind)` | True while a council revocation blocks new attestations |
 | `status(subject, kind)` | `None`, `Verified`, `Expired`, `Revoked` or `VerifierRemoved` |
 | `attestation`, `verifier`, `verifiers`, `admins`, `proposal` | Reads |
 
@@ -44,6 +45,7 @@ personal data stays with the verifier.
 | `subject_ref` and `evidence_hash` are not zero | `EvidenceRequired` (11) |
 | A verifier never attests itself | `SelfAttestation` (12) |
 | An accreditation allows KYC, KYB or both | `InvalidAccreditation` (13) |
+| A subject the council revoked is attested again only after the council unblocks it | `BlockedByCouncil` (14) |
 
 Error codes are part of the interface and are never renumbered.
 

@@ -12,6 +12,8 @@ pub enum DataKey {
     NextId,
     Proposal(u64),
     Attestation(AttestationKey),
+    /// Present while the council blocks new attestations of a subject.
+    Blocked(AttestationKey),
 }
 
 pub(crate) fn admins(env: &Env) -> Vec<Address> {
@@ -58,8 +60,41 @@ pub(crate) fn attestation(env: &Env, key: &AttestationKey) -> Option<Attestation
         .get(&DataKey::Attestation(key.clone()))
 }
 
+/// Stores an attestation and keeps it on the ledger until it expires, as far
+/// as the network's maximum TTL allows. Every `is_verified` that answers yes
+/// extends it again (`keep_attestation`), so an attestation in use outlives
+/// that maximum.
 pub(crate) fn set_attestation(env: &Env, key: &AttestationKey, attestation: &Attestation) {
     let k = DataKey::Attestation(key.clone());
     env.storage().persistent().set(&k, attestation);
-    ttl::extend_persistent(env, &k);
+    keep_attestation(env, key, attestation.expires_at);
+}
+
+pub(crate) fn keep_attestation(env: &Env, key: &AttestationKey, expires_at: u64) {
+    let k = DataKey::Attestation(key.clone());
+    let left = expires_at.saturating_sub(env.ledger().timestamp());
+    let needed = u32::try_from(left / ttl::SECS_PER_LEDGER)
+        .unwrap_or(u32::MAX)
+        .saturating_add(ttl::DAY_IN_LEDGERS);
+    let to = needed.max(ttl::BUMP_TO).min(env.storage().max_ttl());
+    // Top up only once the TTL has fallen a month (or half) short, so that
+    // frequent reads do not pay for an extension each time.
+    let threshold = to - ttl::BUMP_THRESHOLD.min(to / 2);
+    env.storage().persistent().extend_ttl(&k, threshold, to);
+}
+
+pub(crate) fn is_blocked(env: &Env, key: &AttestationKey) -> bool {
+    env.storage()
+        .persistent()
+        .has(&DataKey::Blocked(key.clone()))
+}
+
+pub(crate) fn set_blocked(env: &Env, key: &AttestationKey, blocked: bool) {
+    let k = DataKey::Blocked(key.clone());
+    if blocked {
+        env.storage().persistent().set(&k, &true);
+        ttl::extend_persistent(env, &k);
+    } else {
+        env.storage().persistent().remove(&k);
+    }
 }

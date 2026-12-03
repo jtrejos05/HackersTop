@@ -11,7 +11,7 @@ leaves this server.
 | SEP-1 | `GET /.well-known/stellar.toml` | Announces `SIGNING_KEY`, `WEB_AUTH_ENDPOINT`, `KYC_SERVER` and `IDENTITY_REGISTRY` |
 | SEP-10 | `GET /auth`, `POST /auth` | Challenge signed by the account's key → JWT |
 | SEP-12 | `GET /customer` | Status and the SEP-9 fields still needed, per `type` (`donor`, `donor-enhanced`, `organization`, `organization-enhanced`) |
-| SEP-12 | `PUT /customer` | Sends fields (JSON, form or multipart for documents); automatic checks run at once |
+| SEP-12 | `PUT /customer` | Sends fields (JSON, form or multipart for documents); automatic checks run at once. New data on an accepted file revokes its attestations (`updated`) and sends it back to review |
 | SEP-12 | `PUT /customer/callback` | Status changes are POSTed to an https URL, signed with `SIGNING_KEY` |
 | SEP-12 | `DELETE /customer/:account` | Erases the data and revokes the attestations (`erased`) |
 | Public | `GET /identity/:address` | Whether an account or treasury is verified on chain (`kyc`, `kyb`) |

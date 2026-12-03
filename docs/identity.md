@@ -120,11 +120,12 @@ name followed by the fields marked as topics; data is a map of the other fields.
 | Event | Topics | Data | Emitted when |
 |---|---|---|---|
 | `identity_attested` | `subject` | `kind`, `level`, `verifier`, `subject_ref`, `evidence_hash`, `expires_at` | A verifier attests a subject, or attests it again |
-| `identity_revoked` | `subject` | `kind`, `revoked_by`, `reason` | A verifier or the council revokes an attestation. `reason`: `fraud`, `sanctions`, `docs_exp`, `erased`, `council` |
+| `identity_revoked` | `subject` | `kind`, `revoked_by`, `reason` | A verifier or the council revokes an attestation. `reason`: `fraud`, `sanctions`, `docs_exp`, `erased`, `updated` (the subject sent new data, back to review), `rejected`, `council` (also blocks the subject) |
+| `identity_unblocked` | `subject` | `kind` | The council lifts the block its `Revoke` left; verifiers may attest the subject again |
 | `verifier_accredited` | `verifier` | `kyc`, `kyb`, `max_level`, `home_domain` | The council accredits a verifier or changes its accreditation |
 | `verifier_removed` | `verifier` | | The council removes a verifier; its attestations stop counting |
 | `admin_added`, `admin_removed` | `admin` | | The council changes |
-| `proposal_created` | `id` | `proposer`, `kind` (`accredit`, `rm_verif`, `add_admin`, `rm_admin`, `revoke`, `upgrade`) | An admin opens a proposal |
+| `proposal_created` | `id` | `proposer`, `kind` (`accredit`, `rm_verif`, `add_admin`, `rm_admin`, `revoke`, `unblock`, `upgrade`) | An admin opens a proposal |
 | `proposal_executed` | `id` | `kind`, `proposer`, `approver` | A second admin approves it |
 | `proposal_rejected` | `id` | `rejected_by` | An admin rejects it |
 | `contract_upgraded` | `proposal_id` | `wasm_hash`, `proposer`, `approver` | Right before the code is replaced |
@@ -144,18 +145,23 @@ name followed by the fields marked as topics; data is a map of the other fields.
 2. Every attestation has a non-zero `subject_ref` and `evidence_hash`, and expires within two
    years.
 3. `is_verified` is true only while the attestation is not expired, not revoked, at or above the
-   level asked, and its verifier is still accredited for that kind.
-4. Only the issuing verifier, or the council by proposal, revokes an attestation.
-5. Every change to the council or the verifiers is proposed by one admin and approved by
+   level asked, and its verifier is still accredited for that kind. The level counted is never
+   above the verifier's current `max_level`: lowering an accreditation lowers what it attested.
+4. Only the issuing verifier, or the council by proposal, revokes an attestation. A council
+   revocation also blocks the subject for that kind: no verifier attests it again until the
+   council approves an `Unblock` (`BlockedByCouncil`).
+5. An attestation stays on the ledger until it expires, as far as the network's maximum TTL
+   allows, and every `is_verified` that answers yes extends it again.
+6. Every change to the council or the verifiers is proposed by one admin and approved by
    another, and the council keeps at least two admins.
 
 `budget-treasury` guarantees, when a compliance policy is set:
 
-6. `fund` accepts money only from an address that the policy's registry verifies as `Kyc` or
+7. `fund` accepts money only from an address that the policy's registry verifies as `Kyc` or
    `Kyb` at `min_level` or above.
-7. The policy is set or lifted only by an admin proposal approved by another admin, and is
+8. The policy is set or lifted only by an admin proposal approved by another admin, and is
    public as `compliance_set`.
-8. With `payees` in the policy, `Pay` sends money only to an address that the registry verifies
+9. With `payees` in the policy, `Pay` sends money only to an address that the registry verifies
    as `Kyc` or `Kyb` at `min_level` or above, checked when the payment is proposed and again when
    it is approved (`PayeeNotVerified`).
 
