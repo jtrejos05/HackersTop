@@ -1329,3 +1329,24 @@ fn expenses_paid_off_ledger_are_not_payee_checked() {
         .unwrap();
     assert_eq!(line.paid, 100_000_0000000);
 }
+
+#[test]
+fn the_compliance_event_says_whether_payees_are_checked() {
+    let c = setup();
+    let k = registry(&c);
+    let addr = c.client.address.clone();
+    let pid = require_verified_payees(&c, &k, 1);
+    let events = c.env.events().all().filter_by_contract(&addr);
+    assert_eq!(
+        events.events()[0],
+        ComplianceSet {
+            proposal_id: pid,
+            registry: Some(k.registry.address.clone()),
+            min_level: 1,
+            payees: true,
+            proposer: c.coordinator.clone(),
+            approver: c.approver.clone(),
+        }
+        .to_xdr(&c.env, &addr)
+    );
+}
