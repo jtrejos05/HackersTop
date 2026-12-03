@@ -167,3 +167,11 @@ test("names are between 2 and 120 characters", () => {
   // An empty field counts as missing, not as invalid.
   assert.deepEqual(validateFields({ first_name: "" }), {});
 });
+
+test("birth dates must be plausible", () => {
+  const today = new Date(Date.UTC(2026, 11, 3));
+  assert.deepEqual(validateFields({ birth_date: "2008-12-03" }, today), {});
+  assert.match(validateFields({ birth_date: "1900-01-01" }, today).birth_date!, /valid date/);
+  assert.match(validateFields({ birth_date: "1990-13-01" }, today).birth_date!, /valid date/);
+  assert.match(validateFields({ birth_date: "2008-12-04" }, today).birth_date!, /18/);
+});
