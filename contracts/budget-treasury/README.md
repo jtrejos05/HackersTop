@@ -48,19 +48,26 @@ proposed and again when approved.
 | At most 32 members (`MAX_MEMBERS`) | `TooManyMembers` (16) |
 | With a compliance policy, donors hold a valid KYC or KYB attestation at the required level | `DonorNotVerified` (17) |
 | A compliance policy has a level of 1 or 2 and a registry other than the treasury | `InvalidPolicy` (18) |
+| With `payees` in the policy, the recipient of a payment holds a valid KYC or KYB attestation at the required level | `PayeeNotVerified` (19) |
 
 Error codes are part of the interface and are never renumbered.
 
 ### Verified donors (KYC/KYB)
 
 Two admins may require that every donor be verified, by approving
-`SetCompliance({registry, min_level})`. `fund` then asks the
+`SetCompliance({registry, min_level, payees})`. `fund` then asks the
 [`identity-registry`](../identity-registry) whether `from` holds a valid `Kyc` (person) or `Kyb`
 (company) attestation at `min_level` or above, and refuses with `DonorNotVerified` otherwise.
 `ClearCompliance` lifts the requirement. Both are admin-only, like membership changes, and are
 public as `compliance_set`. Without a policy, anyone may fund, as before. Donors check that the
 foundation is real through the KYB attestation of the treasury itself. See
 [Identity](../../docs/identity.md).
+
+With `payees: true`, the policy also covers where the money goes: `Pay` sends funds only to a
+recipient the registry verifies the same way, and refuses with `PayeeNotVerified` otherwise. The
+check runs when the payment is proposed and again when it is approved, so a supplier whose
+attestation is revoked in between is not paid. Expenses paid off the ledger are not checked:
+they name their payee only by hash.
 
 ### Vetoes
 
