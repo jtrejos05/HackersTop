@@ -175,3 +175,16 @@ test("birth dates must be plausible", () => {
   assert.match(validateFields({ birth_date: "1990-13-01" }, today).birth_date!, /valid date/);
   assert.match(validateFields({ birth_date: "2008-12-04" }, today).birth_date!, /18/);
 });
+
+test("identity document numbers follow their type", () => {
+  const ok = (fields: Record<string, string>) => assert.deepEqual(validateFields(fields), {});
+  const bad = (fields: Record<string, string>) =>
+    assert.deepEqual(Object.keys(validateFields(fields)), ["id_number"]);
+  ok({ id_type: "cedula_ciudadania", id_number: "52.123.456" });
+  bad({ id_type: "cedula_ciudadania", id_number: "12345678901" });
+  bad({ id_type: "cedula_ciudadania", id_number: "AB123456" });
+  ok({ id_type: "passport", id_number: "AB123456" });
+  ok({ id_type: "passport", id_number: "X-1234" });
+  bad({ id_type: "passport", id_number: "AB1" });
+  bad({ id_type: "passport", id_number: "AB#123456" });
+});
