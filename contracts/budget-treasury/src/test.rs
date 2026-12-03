@@ -1218,3 +1218,36 @@ fn a_policy_keeps_funds_received_before_it() {
     assert_eq!(c.token.balance(&c.client.address), 100_0000000);
     assert_eq!(fund_once(&c, &c.funder), Err(Error::DonorNotVerified));
 }
+
+// ---- Verified payees ----
+
+/// Requires verified donors and payees at `min_level`.
+fn require_verified_payees(c: &Ctx, k: &Kyc, min_level: u32) -> u64 {
+    pass(
+        c,
+        &Action::SetCompliance(Compliance {
+            registry: k.registry.address.clone(),
+            min_level,
+            payees: true,
+        }),
+    )
+}
+
+#[test]
+fn with_payees_in_the_policy_only_verified_payees_are_paid() {
+    let c = setup();
+    usdc_line(&c);
+    let k = registry(&c);
+    require_verified_payees(&c, &k, 1);
+
+    let payment = pay(&c, funder_a(&c.env), 300_0000000, id(&c.env, 60));
+    assert_eq!(
+        c.client.try_propose(&c.coordinator, &payment),
+        Err(Ok(Error::PayeeNotVerified))
+    );
+
+    // The supplier completes KYB with the verifier.
+    verify(&c, &k, &c.supplier, identity_registry::IdentityKind::Kyb, 1);
+    pass(&c, &payment);
+    assert_eq!(c.token.balance(&c.supplier), 300_0000000);
+}
