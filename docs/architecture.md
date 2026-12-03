@@ -94,12 +94,14 @@ that stand in for demo members; they are never used on mainnet.
 1. The foundation's representative completes KYB with a verifier over SEP-12 and names the
    treasury. The verifier checks on chain that the representative is an admin of it, and
    attests both the representative and the treasury in `identity-registry`.
-2. Two admins of the treasury approve `SetCompliance(registry, min_level)`; the contract emits
-   `compliance_set`.
+2. Two admins of the treasury approve `SetCompliance(registry, min_level, payees)`; the contract
+   emits `compliance_set`.
 3. A donor's wallet reads `compliance()`, checks that the treasury is verified (`Kyb`), and
    sends the donor through KYC (or KYB for a company) with an accredited verifier.
 4. Once the verifier's officer accepts, `identity_attested` is emitted and `fund` goes through.
    An unverified, expired or revoked donor gets `DonorNotVerified` (17).
+5. With `payees`, suppliers go through KYB (or KYC) the same way, and `Pay` to an unverified
+   recipient fails with `PayeeNotVerified` (19).
 
 ## Upgrades
 
