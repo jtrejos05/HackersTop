@@ -1151,3 +1151,23 @@ fn verification_belongs_to_one_donor_address() {
     assert_eq!(c.token.balance(&other), 1_000_0000000);
     assert!(fund_once(&c, &c.funder).is_ok());
 }
+
+#[test]
+fn switching_registry_drops_the_old_verifications() {
+    let c = setup();
+    let old = registry(&c);
+    require_kyc(&c, &old, 1);
+    verify(&c, &old, &c.funder, identity_registry::IdentityKind::Kyc, 1);
+    assert!(fund_once(&c, &c.funder).is_ok());
+
+    let new = registry(&c);
+    require_kyc(&c, &new, 1);
+    assert_eq!(
+        c.client.compliance().unwrap().registry,
+        new.registry.address
+    );
+    assert_eq!(fund_once(&c, &c.funder), Err(Error::DonorNotVerified));
+
+    verify(&c, &new, &c.funder, identity_registry::IdentityKind::Kyc, 1);
+    assert!(fund_once(&c, &c.funder).is_ok());
+}
