@@ -133,7 +133,7 @@ name followed by the fields marked as topics; data is a map of the other fields.
 
 | Event | Topics | Data | Emitted when |
 |---|---|---|---|
-| `compliance_set` | `proposal_id` | `registry` (`None` when lifted), `min_level`, `proposer`, `approver` | Two members change who may fund the treasury |
+| `compliance_set` | `proposal_id` | `registry` (`None` when lifted), `min_level`, `payees`, `proposer`, `approver` | Two members change who may fund the treasury, and whether payees must be verified too |
 
 ## 6. Invariants
 
@@ -155,14 +155,18 @@ name followed by the fields marked as topics; data is a map of the other fields.
    `Kyb` at `min_level` or above.
 7. The policy is set or lifted only by an admin proposal approved by another admin, and is
    public as `compliance_set`.
+8. With `payees` in the policy, `Pay` sends money only to an address that the registry verifies
+   as `Kyc` or `Kyb` at `min_level` or above, checked when the payment is proposed and again when
+   it is approved (`PayeeNotVerified`).
 
 ## 7. What this does not prove
 
 - That the verifier did its job. Accreditation is a trust decision of the council; the
   `evidence_hash` lets an auditor check after the fact.
 - That money did not come from a verified account acting for someone else.
-- Anything about payees (`Pay.to`) or about donors of treasuries without a policy. Payee KYB is
-  planned.
+- Anything about donors of treasuries without a policy, or about payees when the policy leaves
+  them out. Expenses paid off the ledger name their payee only by hash (`payee_ref`), so the
+  payee check covers on-ledger payments (`Pay.to`) only.
 - Payments from shared (custodial) accounts identified by a SEP-10 memo: the reference server
   accepts them off chain but does not attest the shared account.
 
