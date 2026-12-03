@@ -30,7 +30,8 @@ Automatic checks reject what is plainly wrong; they never accept anyone on their
 
 - Colombian NIT check digit (DIAN, módulo 11), and formats of other registration numbers.
 - Donors are adults; dates, emails, ISO 3166-1 alpha-3 country codes and id numbers are valid.
-- Names on the watchlist (`WATCHLIST`) are flagged to the officer. Production should screen
+- Names on the watchlist (`WATCHLIST`) are flagged to the officer, ignoring case, accents and
+  extra spaces (`Juan  PEREZ` matches `juan pérez`). Production should screen
   against the UN and OFAC lists and, in Colombia, the SARLAFT procedures.
 - KYB with `stellar_treasury`: on acceptance the server reads `role(account)` from the treasury
   and attests it only if the authenticated account is one of its admins.
