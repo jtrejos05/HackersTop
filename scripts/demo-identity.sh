@@ -64,7 +64,8 @@ send() {
     exit 1
   fi
   local hash
-  hash=$(grep -oE '[0-9a-f]{64}' "$log" | tail -1)
+  # The explorer link the CLI prints; events also carry 32-byte hashes.
+  hash=$(sed -n 's|.*/tx/\([0-9a-f]\{64\}\).*||p' "$log" | tail -1)
   echo "  ok   $label -> $(cat "$log.out")"
   echo "       $EXPLORER/$hash"
   evidence+=("$label=$EXPLORER/$hash")
