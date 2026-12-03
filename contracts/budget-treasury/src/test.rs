@@ -1310,3 +1310,22 @@ fn the_payee_level_follows_the_policy() {
     pass(&c, &payment);
     assert_eq!(c.token.balance(&c.supplier), 300_0000000);
 }
+
+#[test]
+fn expenses_paid_off_ledger_are_not_payee_checked() {
+    // An expense names its payee only by hash (`payee_ref`), so there is no
+    // address to look up: the payee policy applies to on-ledger payments.
+    let c = setup();
+    cop_lines(&c);
+    let k = registry(&c);
+    require_verified_payees(&c, &k, 1);
+    pass(
+        &c,
+        &expense(&c, funder_a(&c.env), 100_000_0000000, id(&c.env, 61)),
+    );
+    let line = c
+        .client
+        .line(&project(&c.env), &food(&c.env), &funder_a(&c.env))
+        .unwrap();
+    assert_eq!(line.paid, 100_000_0000000);
+}
