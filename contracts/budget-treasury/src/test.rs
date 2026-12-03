@@ -1171,3 +1171,27 @@ fn switching_registry_drops_the_old_verifications() {
     verify(&c, &new, &c.funder, identity_registry::IdentityKind::Kyc, 1);
     assert!(fund_once(&c, &c.funder).is_ok());
 }
+
+#[test]
+fn a_rejected_policy_leaves_funding_open() {
+    let c = setup();
+    let k = registry(&c);
+    let pid = c.client.propose(
+        &c.coordinator,
+        &Action::SetCompliance(Compliance {
+            registry: k.registry.address.clone(),
+            min_level: 1,
+        }),
+    );
+    // Pending: not in force yet.
+    assert_eq!(c.client.compliance(), None);
+    assert!(fund_once(&c, &c.funder).is_ok());
+
+    c.client.reject(&c.approver, &pid);
+    assert_eq!(
+        c.client.proposal(&pid).unwrap().status,
+        ProposalStatus::Rejected
+    );
+    assert_eq!(c.client.compliance(), None);
+    assert!(fund_once(&c, &c.funder).is_ok());
+}
