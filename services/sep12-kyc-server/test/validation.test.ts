@@ -129,3 +129,15 @@ test("a claim is encoded as the contract's Claim struct", () => {
     claimToScVal({ kind: "Kyc", level: 1, subjectRef: "ab", evidenceHash: "22".repeat(32), expiresAt: 1 }),
   );
 });
+
+test("registration numbers outside Colombia use a plain format", () => {
+  const peru = { "organization.address_country_code": "PER" };
+  assert.deepEqual(validateFields({ ...peru, "organization.registration_number": "20100047218" }), {});
+  assert.deepEqual(validateFields({ ...peru, "organization.registration_number": "B-123/45" }), {});
+  assert.deepEqual(
+    Object.keys(validateFields({ ...peru, "organization.registration_number": "x" })),
+    ["organization.registration_number"],
+  );
+  // Without a country there is no NIT check digit to apply.
+  assert.deepEqual(validateFields({ "organization.registration_number": "900123456-1" }), {});
+});
