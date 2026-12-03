@@ -53,6 +53,7 @@ Options considered:
   counting at once, which also means its honest attestations must be renewed with another one.
 - Every `fund` under a policy makes a cross-contract call, and donors must renew their
   verification at most every two years.
-- Payees (`Pay.to`) are not checked yet; KYB of suppliers is the natural next step.
+- Payees (`Pay.to`) are checked when the policy sets `payees`; expenses paid off the ledger name
+  their payee only by hash, so they are not.
 - `budget-treasury` grows to 0.5.0. Deployed 0.4.0 instances keep working; they gain the policy
   only through an `Upgrade` proposal.
