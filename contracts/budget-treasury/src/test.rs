@@ -1118,3 +1118,97 @@ fn compliance_events() {
         .to_xdr(&c.env, &addr)
     );
 }
+
+#[test]
+fn donors_of_a_removed_verifier_cannot_fund() {
+    let c = setup();
+    let k = registry(&c);
+    require_kyc(&c, &k, 1);
+    verify(&c, &k, &c.funder, identity_registry::IdentityKind::Kyc, 1);
+    assert!(fund_once(&c, &c.funder).is_ok());
+
+    // The registry's council withdraws the provider's accreditation.
+    let admins = k.registry.admins();
+    let pid = k.registry.propose(
+        &admins.get(0).unwrap(),
+        &identity_registry::Action::RemoveVerifier(k.verifier.clone()),
+    );
+    k.registry.approve(&admins.get(1).unwrap(), &pid);
+
+    assert_eq!(fund_once(&c, &c.funder), Err(Error::DonorNotVerified));
+}
+
+#[test]
+fn verification_belongs_to_one_donor_address() {
+    let c = setup();
+    let k = registry(&c);
+    require_kyc(&c, &k, 1);
+    verify(&c, &k, &c.funder, identity_registry::IdentityKind::Kyc, 1);
+
+    let other = Address::generate(&c.env);
+    token::StellarAssetClient::new(&c.env, &c.token.address).mint(&other, &1_000_0000000);
+    assert_eq!(fund_once(&c, &other), Err(Error::DonorNotVerified));
+    assert_eq!(c.token.balance(&other), 1_000_0000000);
+    assert!(fund_once(&c, &c.funder).is_ok());
+}
+
+#[test]
+fn switching_registry_drops_the_old_verifications() {
+    let c = setup();
+    let old = registry(&c);
+    require_kyc(&c, &old, 1);
+    verify(&c, &old, &c.funder, identity_registry::IdentityKind::Kyc, 1);
+    assert!(fund_once(&c, &c.funder).is_ok());
+
+    let new = registry(&c);
+    require_kyc(&c, &new, 1);
+    assert_eq!(
+        c.client.compliance().unwrap().registry,
+        new.registry.address
+    );
+    assert_eq!(fund_once(&c, &c.funder), Err(Error::DonorNotVerified));
+
+    verify(&c, &new, &c.funder, identity_registry::IdentityKind::Kyc, 1);
+    assert!(fund_once(&c, &c.funder).is_ok());
+}
+
+#[test]
+fn a_rejected_policy_leaves_funding_open() {
+    let c = setup();
+    let k = registry(&c);
+    let pid = c.client.propose(
+        &c.coordinator,
+        &Action::SetCompliance(Compliance {
+            registry: k.registry.address.clone(),
+            min_level: 1,
+        }),
+    );
+    // Pending: not in force yet.
+    assert_eq!(c.client.compliance(), None);
+    assert!(fund_once(&c, &c.funder).is_ok());
+
+    c.client.reject(&c.approver, &pid);
+    assert_eq!(
+        c.client.proposal(&pid).unwrap().status,
+        ProposalStatus::Rejected
+    );
+    assert_eq!(c.client.compliance(), None);
+    assert!(fund_once(&c, &c.funder).is_ok());
+}
+
+#[test]
+fn a_policy_keeps_funds_received_before_it() {
+    let c = setup();
+    assert_eq!(fund_once(&c, &c.funder), Ok(100_0000000));
+
+    let k = registry(&c);
+    require_kyc(&c, &k, 1);
+    // The deposit of an unverified donor made before the policy stays
+    // earmarked for the project; only new deposits are checked.
+    assert_eq!(
+        c.client.funds(&project(&c.env), &funder_a(&c.env)),
+        100_0000000
+    );
+    assert_eq!(c.token.balance(&c.client.address), 100_0000000);
+    assert_eq!(fund_once(&c, &c.funder), Err(Error::DonorNotVerified));
+}
