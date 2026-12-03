@@ -16,6 +16,10 @@
 //!   document, used at most once, so the funder report and the general ledger
 //!   can be rebuilt from events alone.
 //!
+//! A treasury may also require verified donors: with a compliance policy set,
+//! `fund` only accepts money from addresses that an `identity-registry` has
+//! verified (KYC for people, KYB for organisations). See `docs/identity.md`.
+//!
 //! Charts of accounts are plain symbols (`CO_PUC`, `IFRS`, `PE_PCGE`, ...):
 //! nothing in the contract is specific to one country. Truway deploys the
 //! contract but is not a member, so it cannot move funds or upgrade it.
@@ -31,11 +35,11 @@ mod test;
 
 pub use contract::{BudgetTreasury, BudgetTreasuryClient, MAX_MEMBERS};
 pub use events::{
-    BudgetSet, ContractUpgraded, ExpenseRecorded, MemberAdded, MemberRemoved, PaymentExecuted,
-    ProjectFunded, ProposalCreated, ProposalExecuted, ProposalRejected,
+    BudgetSet, ComplianceSet, ContractUpgraded, ExpenseRecorded, MemberAdded, MemberRemoved,
+    PaymentExecuted, ProjectFunded, ProposalCreated, ProposalExecuted, ProposalRejected,
 };
 pub use storage::DataKey;
 pub use types::{
-    Action, BudgetChange, BudgetLine, Error, Expense, FundKey, LineKey, MemberChange, Payment,
-    Proposal, ProposalStatus, Role,
+    Action, BudgetChange, BudgetLine, Compliance, Error, Expense, FundKey, LineKey, MemberChange,
+    Payment, Proposal, ProposalStatus, Role,
 };

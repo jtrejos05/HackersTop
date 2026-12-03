@@ -72,6 +72,9 @@ jobs:
         run: |
           stellar contract info meta --wasm target/wasm32v1-none/release/budget_treasury.wasm \
             | grep -F 'event_schema: proof-of-spend/1'
+      - name: Check the identity registry declaration
+        run: |
+          stellar contract info meta --wasm target/wasm32v1-none/release/identity_registry.wasm             | grep -F 'event_schema: identity-registry/1'
       - name: Check that the TypeScript bindings are up to date
         run: |
           ./scripts/generate-bindings.sh
@@ -90,3 +93,20 @@ jobs:
           name: wasm
           path: target/wasm32v1-none/release/*.wasm
           if-no-files-found: error
+
+  kyc-server:
+    name: SEP-12 server
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/sep12-kyc-server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: services/sep12-kyc-server/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test

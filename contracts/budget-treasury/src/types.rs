@@ -97,6 +97,18 @@ pub struct Payment {
     pub reference: BytesN<32>,
 }
 
+/// Who may fund the treasury. When set, `fund` only accepts money from an
+/// address the identity registry has verified, as a person (KYC) or as an
+/// organisation (KYB), at `min_level` or above. See `docs/identity.md`.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Compliance {
+    /// Address of an `identity-registry` instance.
+    pub registry: Address,
+    /// `1` (basic) or `2` (enhanced).
+    pub min_level: u32,
+}
+
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct MemberChange {
@@ -116,6 +128,10 @@ pub enum Action {
     AddMember(MemberChange),
     RemoveMember(Address),
     Upgrade(BytesN<32>),
+    /// Requires donors to be verified by an identity registry.
+    SetCompliance(Compliance),
+    /// Accepts funds from anyone again.
+    ClearCompliance,
 }
 
 #[contracttype]
@@ -167,4 +183,10 @@ pub enum Error {
     /// Members live in instance storage, loaded on every call, so their
     /// number is capped at `MAX_MEMBERS`.
     TooManyMembers = 16,
+    /// The treasury requires verified donors, and the identity registry has
+    /// no valid KYC or KYB attestation of `from` at the required level.
+    DonorNotVerified = 17,
+    /// A compliance policy needs a level of 1 or 2 and a registry other than
+    /// the treasury itself.
+    InvalidPolicy = 18,
 }

@@ -14,6 +14,10 @@ node_modules/
 # Secrets and local environment
 .env
 .env.*
+!.env.example
+
+# Customer files of a locally run SEP-12 server: personal data
+services/*/data/
 
 # OS and editors
 .DS_Store

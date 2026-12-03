@@ -1,7 +1,7 @@
 use soroban_sdk::{contracttype, Address, BytesN, Env, Map, Symbol};
 use truway_common::ttl;
 
-use crate::types::{BudgetLine, FundKey, LineKey, Proposal, Role};
+use crate::types::{BudgetLine, Compliance, FundKey, LineKey, Proposal, Role};
 
 /// Storage keys. Variant names are part of the on-ledger encoding: never
 /// rename or remove one used by a deployed instance without a migration.
@@ -15,6 +15,7 @@ pub enum DataKey {
     Line(LineKey),
     Funds(FundKey),
     Receipt(BytesN<32>),
+    Compliance,
 }
 
 pub(crate) fn token(env: &Env) -> Address {
@@ -91,4 +92,15 @@ pub(crate) fn set_receipt_use(env: &Env, hash: &BytesN<32>, proposal_id: u64) {
     let k = DataKey::Receipt(hash.clone());
     env.storage().persistent().set(&k, &proposal_id);
     ttl::extend_persistent(env, &k);
+}
+
+pub(crate) fn compliance(env: &Env) -> Option<Compliance> {
+    env.storage().instance().get(&DataKey::Compliance)
+}
+
+pub(crate) fn set_compliance(env: &Env, compliance: Option<&Compliance>) {
+    match compliance {
+        Some(c) => env.storage().instance().set(&DataKey::Compliance, c),
+        None => env.storage().instance().remove(&DataKey::Compliance),
+    }
 }

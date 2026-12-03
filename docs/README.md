@@ -3,6 +3,7 @@
 | Document | Status | What it covers |
 |---|---|---|
 | [proof-of-spend.md](proof-of-spend.md) | Draft 2 | The open standard: identifiers, events, invariants, how to rebuild reports, chart registry |
+| [identity.md](identity.md) | Draft 1 | KYC for donors and KYB for foundations: SEP-12 verifiers, on-chain attestations, what is hashed and why |
 | [architecture.md](architecture.md) | Current | Components, trust model, life of an expense and of a payment, upgrades |
 | [events.md](events.md) | Current | Where each contract's events are specified |
 | [storage-and-ttl.md](storage-and-ttl.md) | Current | Storage layout of `budget-treasury` and the TTL policy |

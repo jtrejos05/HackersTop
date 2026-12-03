@@ -25,11 +25,11 @@ proposed and again when approved.
 | Function | What it does |
 |---|---|
 | `__constructor(admins, token, token_symbol)` | Creates the treasury with at least two distinct admins of the organisation and its asset |
-| `fund(from, project, source, amount)` | Moves funds in, earmarked for a project by a funding source |
-| `propose(proposer, action)` | `SetBudget`, `RecordExpense`, `Pay`, `AddMember`, `RemoveMember`, `Upgrade` |
+| `fund(from, project, source, amount)` | Moves funds in, earmarked for a project by a funding source; with a compliance policy, only from verified donors |
+| `propose(proposer, action)` | `SetBudget`, `RecordExpense`, `Pay`, `AddMember`, `RemoveMember`, `Upgrade`, `SetCompliance`, `ClearCompliance` |
 | `approve(approver, id)` | Approves and executes a proposal |
 | `reject(member, id)` | Rejects a pending proposal or withdraws one's own |
-| `line(project, line, source)`, `funds(project, source)`, `receipt_use`, `proposal`, `role`, `members`, `token`, `token_symbol` | Reads |
+| `line(project, line, source)`, `funds(project, source)`, `receipt_use`, `proposal`, `role`, `members`, `token`, `token_symbol`, `compliance` | Reads |
 
 ## Rules enforced on chain
 
@@ -46,8 +46,21 @@ proposed and again when approved.
 | Every expense and payment has a supporting document | `ReceiptRequired` (14) |
 | Payments use lines in the treasury asset | `CurrencyMismatch` (15) |
 | At most 32 members (`MAX_MEMBERS`) | `TooManyMembers` (16) |
+| With a compliance policy, donors hold a valid KYC or KYB attestation at the required level | `DonorNotVerified` (17) |
+| A compliance policy has a level of 1 or 2 and a registry other than the treasury | `InvalidPolicy` (18) |
 
 Error codes are part of the interface and are never renumbered.
+
+### Verified donors (KYC/KYB)
+
+Two admins may require that every donor be verified, by approving
+`SetCompliance({registry, min_level})`. `fund` then asks the
+[`identity-registry`](../identity-registry) whether `from` holds a valid `Kyc` (person) or `Kyb`
+(company) attestation at `min_level` or above, and refuses with `DonorNotVerified` otherwise.
+`ClearCompliance` lifts the requirement. Both are admin-only, like membership changes, and are
+public as `compliance_set`. Without a policy, anyone may fund, as before. Donors check that the
+foundation is real through the KYB attestation of the treasury itself. See
+[Identity](../../docs/identity.md).
 
 ### Vetoes
 
@@ -73,7 +86,7 @@ hash and does not verify.
 ## Build, test and deploy
 
 ```bash
-cargo test -p budget-treasury     # every rule above, and event conformance with the standard
+cargo test -p budget-treasury     # every rule above, event conformance, and funding against a real identity-registry
 ./scripts/build.sh                # release WASM, protocol 29
 ./scripts/generate-bindings.sh    # TypeScript client in bindings/typescript/budget-treasury
 ./scripts/deploy.sh testnet --source <identity> --admin <G...> --admin <G...> \

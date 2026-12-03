@@ -1,0 +1,78 @@
+import { Keypair, Networks } from "@stellar/stellar-sdk";
+
+/** Where attestations go: a deployed identity-registry, or nowhere (dry run). */
+export interface SorobanConfig {
+  rpcUrl: string;
+  /** Contract id (C...) of the identity-registry instance. */
+  registryId: string;
+  /** Secret key (S...) of this verifier's account, accredited in the registry. */
+  verifierSecret: string;
+}
+
+export interface Config {
+  port: number;
+  /** Domain that serves stellar.toml (SEP-1), e.g. `kyc.example.org`. */
+  homeDomain: string;
+  /** Domain of the SEP-10 endpoint; usually the same as `homeDomain`. */
+  webAuthDomain: string;
+  /** Public base URL of this server, used in stellar.toml. */
+  publicUrl: string;
+  networkPassphrase: string;
+  /** SEP-10 signing key (S...). Its public key is `SIGNING_KEY` in stellar.toml. */
+  signingSecret: string;
+  jwtSecret: string;
+  jwtTtlSecs: number;
+  /** Bearer token for the review endpoints of compliance officers. */
+  adminToken: string;
+  /**
+   * Key of the HMAC that turns a person's id number into `subject_ref`. Only
+   * this verifier can link the hash back to the person (cédulas are short
+   * enough to brute-force a plain hash).
+   */
+  subjectKey: string;
+  /** How long an attestation lasts before the subject must be verified again. */
+  validityDays: number;
+  dataDir: string;
+  /** Lower-case names that screening flags for manual review (sanctions, PEP). */
+  watchlist: string[];
+  soroban?: SorobanConfig;
+}
+
+function required(env: NodeJS.ProcessEnv, name: string): string {
+  const v = env[name];
+  if (!v) throw new Error(`Missing environment variable ${name} (see .env.example)`);
+  return v;
+}
+
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
+  const homeDomain = env.HOME_DOMAIN ?? "localhost:8000";
+  const signingSecret = required(env, "SIGNING_SECRET");
+  Keypair.fromSecret(signingSecret); // fail fast on a malformed key
+  const soroban =
+    env.SOROBAN_RPC_URL && env.IDENTITY_REGISTRY_ID && env.VERIFIER_SECRET
+      ? {
+          rpcUrl: env.SOROBAN_RPC_URL,
+          registryId: env.IDENTITY_REGISTRY_ID,
+          verifierSecret: env.VERIFIER_SECRET,
+        }
+      : undefined;
+  return {
+    port: Number(env.PORT ?? 8000),
+    homeDomain,
+    webAuthDomain: env.WEB_AUTH_DOMAIN ?? homeDomain,
+    publicUrl: env.PUBLIC_URL ?? `http://${homeDomain}`,
+    networkPassphrase: env.NETWORK_PASSPHRASE ?? Networks.TESTNET,
+    signingSecret,
+    jwtSecret: required(env, "JWT_SECRET"),
+    jwtTtlSecs: Number(env.JWT_TTL_SECS ?? 3600),
+    adminToken: required(env, "ADMIN_TOKEN"),
+    subjectKey: required(env, "SUBJECT_HMAC_KEY"),
+    validityDays: Number(env.ATTESTATION_VALIDITY_DAYS ?? 365),
+    dataDir: env.DATA_DIR ?? "data",
+    watchlist: (env.WATCHLIST ?? "")
+      .split(",")
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean),
+    soroban,
+  };
+}

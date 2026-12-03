@@ -224,8 +224,9 @@ dependencies = [
 
 [[package]]
 name = "budget-treasury"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
+ "identity-registry",
  "soroban-sdk",
  "truway-common",
 ]
@@ -859,6 +860,14 @@ name = "ident_case"
 version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b9e0384b61958566e926dc50660321d12159025e767c18e043daf26b70104c39"
+
+[[package]]
+name = "identity-registry"
+version = "0.1.0"
+dependencies = [
+ "soroban-sdk",
+ "truway-common",
+]
 
 [[package]]
 name = "indexmap"

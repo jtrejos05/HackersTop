@@ -16,6 +16,20 @@ section.
 Readers must ignore events from contracts whose meta does not declare
 `event_schema = proof-of-spend/1`.
 
+`budget-treasury` also emits `compliance_set` when two members change who may fund it. It is
+not part of `proof-of-spend/1` and is specified in [Identity](identity.md), section 5.
+
+## `identity-registry`
+
+Specified in [Identity](identity.md), section 5, and declared as
+`event_schema = identity-registry/1`. The test `events_follow_the_spec` in
+[`test.rs`](../contracts/identity-registry/src/test.rs) checks them.
+
+| Group | Events |
+|---|---|
+| Identity | `identity_attested`, `identity_revoked` |
+| Governance | `verifier_accredited`, `verifier_removed`, `admin_added`, `admin_removed`, `proposal_created`, `proposal_executed`, `proposal_rejected`, `contract_upgraded` |
+
 ## Legacy contracts
 
 Superseded by [ADR 0003](adr/0003-members-sign-proof-of-spend.md). Listed for readers of

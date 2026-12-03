@@ -1,0 +1,185 @@
+/**
+ * What happens to a customer file: checks on every submission, the SEP-12
+ * view of it, the officer's decision and what that writes on chain.
+ */
+import { Keypair } from "@stellar/stellar-sdk";
+
+import { evidenceHash, newSalt, subjectRef, type EvidenceRecord } from "./attestation.js";
+import type { Config } from "./config.js";
+import { customerType, type FieldSpec } from "./fields.js";
+import type { Registry } from "./registry.js";
+import type { Customer, OnChainAttestation, Store } from "./store.js";
+import { screen, validateFields } from "./validation.js";
+
+export class HttpError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+function provided(c: Customer, name: string): boolean {
+  return (c.fields[name] ?? "") !== "" || c.files[name] !== undefined;
+}
+
+/** Re-runs the automatic checks and sets the SEP-12 status. */
+export function recompute(c: Customer, cfg: Config, today = new Date()): void {
+  const t = customerType(c.type)!;
+  c.fieldErrors = validateFields(c.fields, today);
+  c.warnings = screen(c.fields, cfg.watchlist).map((n) => `Watchlist match: ${n}`);
+  const missing = Object.entries(t.fields).filter(([k, f]) => !f.optional && !provided(c, k));
+  if (missing.length > 0 || Object.keys(c.fieldErrors).length > 0) {
+    c.status = "NEEDS_INFO";
+    c.message =
+      Object.keys(c.fieldErrors).length > 0
+        ? "Some fields were rejected; correct them and submit again"
+        : undefined;
+  } else {
+    c.status = "PROCESSING";
+    c.message = "Under review by a compliance officer";
+  }
+}
+
+interface FieldView extends FieldSpec {
+  status?: "ACCEPTED" | "PROCESSING" | "REJECTED";
+  error?: string;
+}
+
+/** The SEP-12 `GET /customer` response. Never echoes the values. */
+export function view(c: Customer | undefined, typeName: string) {
+  const t = customerType(typeName)!;
+  if (!c) return { status: "NEEDS_INFO", fields: t.fields };
+  const fields: Record<string, FieldSpec> = {};
+  const providedFields: Record<string, FieldView> = {};
+  for (const [k, spec] of Object.entries(t.fields)) {
+    if (!provided(c, k)) {
+      fields[k] = spec;
+      continue;
+    }
+    const error = c.fieldErrors[k];
+    providedFields[k] = {
+      ...spec,
+      status: error
+        ? "REJECTED"
+        : c.status === "ACCEPTED"
+          ? "ACCEPTED"
+          : c.status === "REJECTED"
+            ? "REJECTED"
+            : "PROCESSING",
+      ...(error ? { error } : {}),
+    };
+  }
+  return {
+    id: c.id,
+    status: c.status,
+    ...(Object.keys(fields).length ? { fields } : {}),
+    ...(Object.keys(providedFields).length ? { provided_fields: providedFields } : {}),
+    ...(c.message ? { message: c.message } : {}),
+  };
+}
+
+/** POSTs the customer's status to its callback URL, signed per SEP-12. */
+export async function notify(c: Customer, cfg: Config): Promise<void> {
+  if (!c.callbackUrl) return;
+  const body = JSON.stringify(view(c, c.type));
+  const ts = Math.floor(Date.now() / 1000);
+  const host = new URL(c.callbackUrl).host;
+  const sig = Buffer.from(
+    Keypair.fromSecret(cfg.signingSecret).sign(Buffer.from(`${ts}.${host}.${body}`)),
+  ).toString("base64");
+  try {
+    await fetch(c.callbackUrl, {
+      method: "POST",
+      headers: { "content-type": "application/json", Signature: `t=${ts}, s=${sig}` },
+      body,
+      signal: AbortSignal.timeout(5000),
+    });
+  } catch {
+    // Best effort: the customer can always poll GET /customer.
+  }
+}
+
+/**
+ * An officer accepts a file in review: the evidence is sealed and the
+ * subject attested on chain. A foundation's treasury is attested as well,
+ * once the chain confirms the authenticated account administers it.
+ */
+export async function accept(
+  c: Customer,
+  officer: string,
+  cfg: Config,
+  store: Store,
+  registry: Registry,
+): Promise<void> {
+  if (c.status !== "PROCESSING") throw new HttpError(409, `Customer is ${c.status}, not PROCESSING`);
+  const t = customerType(c.type)!;
+  const decidedAt = new Date();
+  const record: EvidenceRecord = {
+    version: 1,
+    customer_id: c.id,
+    account: c.memo ? `${c.account}:${c.memo}` : c.account,
+    type: c.type,
+    kind: t.kind,
+    level: t.level,
+    fields: c.fields,
+    files: Object.fromEntries(Object.entries(c.files).map(([k, f]) => [k, f.sha256])),
+    warnings: c.warnings,
+    decision: "ACCEPTED",
+    officer,
+    decided_at: decidedAt.toISOString(),
+    salt: newSalt(),
+  };
+
+  const subjects: string[] = [];
+  // A memo means a shared (custodial) account: attesting the account would
+  // vouch for every user behind it, so the decision stays off the ledger.
+  if (!c.memo) subjects.push(c.account);
+  const treasury = c.fields.stellar_treasury;
+  if (t.kind === "Kyb" && treasury) {
+    if (!(await registry.isTreasuryAdmin(treasury, c.account))) {
+      throw new HttpError(409, "The authenticated account is not an admin of stellar_treasury");
+    }
+    subjects.push(treasury);
+  }
+
+  const claim = {
+    kind: t.kind,
+    level: t.level,
+    subjectRef: subjectRef(t.kind, c.fields, cfg.subjectKey),
+    evidenceHash: evidenceHash(record),
+    expiresAt: Math.floor(decidedAt.getTime() / 1000) + cfg.validityDays * 24 * 60 * 60,
+  };
+  const attestations: OnChainAttestation[] = [];
+  for (const subject of subjects) {
+    const txHash = await registry.attest(subject, claim);
+    attestations.push({ subject, ...claim, txHash });
+  }
+
+  c.status = "ACCEPTED";
+  c.message = undefined;
+  c.decidedAt = record.decided_at;
+  c.decidedBy = officer;
+  c.evidence = record;
+  c.attestations = attestations;
+  store.save(c);
+}
+
+export function reject(c: Customer, officer: string, message: string, store: Store): void {
+  if (c.status !== "PROCESSING") throw new HttpError(409, `Customer is ${c.status}, not PROCESSING`);
+  c.status = "REJECTED";
+  c.message = message || "The verification was not approved";
+  c.decidedAt = new Date().toISOString();
+  c.decidedBy = officer;
+  store.save(c);
+}
+
+/** Revokes every active on-chain attestation of the customer. */
+export async function revokeAll(c: Customer, reason: string, registry: Registry): Promise<void> {
+  for (const a of c.attestations) {
+    if (a.revoked) continue;
+    const txHash = await registry.revoke(a.subject, a.kind, reason);
+    a.revoked = { reason, at: new Date().toISOString(), txHash };
+  }
+}
