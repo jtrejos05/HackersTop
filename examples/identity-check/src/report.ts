@@ -74,8 +74,8 @@ function describe(s: Standing): string {
   const what = s.kind === "Kyc" ? "KYC (person)" : "KYB (organisation)";
   if (s.status === "None") return `${what}: not verified`;
   const level = s.level === undefined ? "" : ` at level ${s.level} (${LEVELS[s.level] ?? "?"})`;
-  const until =
-    s.expiresAt === undefined ? "" : `, ${s.status === "Expired" ? "expired" : "until"} ${isoDate(s.expiresAt)}`;
+  const date = s.expiresAt === undefined ? "" : isoDate(s.expiresAt);
+  const until = !date ? "" : s.status === "Verified" ? ` until ${date}` : s.status === "Expired" ? ` on ${date}` : "";
   const by = s.verifier ? `, by ${s.verifier}` : "";
   const status = s.status === "VerifierRemoved" ? "verifier no longer accredited" : s.status.toLowerCase();
   return `${what}: ${status}${level}${until}${by}`;
