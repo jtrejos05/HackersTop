@@ -1195,3 +1195,20 @@ fn a_rejected_policy_leaves_funding_open() {
     assert_eq!(c.client.compliance(), None);
     assert!(fund_once(&c, &c.funder).is_ok());
 }
+
+#[test]
+fn a_policy_keeps_funds_received_before_it() {
+    let c = setup();
+    assert_eq!(fund_once(&c, &c.funder), Ok(100_0000000));
+
+    let k = registry(&c);
+    require_kyc(&c, &k, 1);
+    // The deposit of an unverified donor made before the policy stays
+    // earmarked for the project; only new deposits are checked.
+    assert_eq!(
+        c.client.funds(&project(&c.env), &funder_a(&c.env)),
+        100_0000000
+    );
+    assert_eq!(c.token.balance(&c.client.address), 100_0000000);
+    assert_eq!(fund_once(&c, &c.funder), Err(Error::DonorNotVerified));
+}
