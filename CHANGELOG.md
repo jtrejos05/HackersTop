@@ -14,7 +14,9 @@ All notable changes to this project are documented here. The format follows
 - `budget-treasury` 0.5.0: optional compliance policy (`SetCompliance`, `ClearCompliance`,
   `compliance()`), so `fund` only accepts donors verified by an identity registry;
   `compliance_set` event; errors `DonorNotVerified` (17) and `InvalidPolicy` (18); storage key
-  `Compliance`. Without a policy, behaviour is unchanged.
+  `Compliance`. Without a policy, behaviour is unchanged. With `payees` in the policy, `Pay`
+  also requires a verified recipient (error `PayeeNotVerified` (19)); `compliance_set` carries
+  `payees`.
 - `truway-common`: `IdentityKind` and `IdentityRegistryClient`.
 - `services/sep12-kyc-server`: reference SEP-1, SEP-10 and SEP-12 server for donors (KYC) and
   foundations (KYB), with NIT check digits, watchlist screening, officer review, evidence
