@@ -1251,3 +1251,15 @@ fn with_payees_in_the_policy_only_verified_payees_are_paid() {
     pass(&c, &payment);
     assert_eq!(c.token.balance(&c.supplier), 300_0000000);
 }
+
+#[test]
+fn a_donor_only_policy_leaves_payees_unchecked() {
+    let c = setup();
+    usdc_line(&c);
+    let k = registry(&c);
+    require_kyc(&c, &k, 1);
+    assert!(!c.client.compliance().unwrap().payees);
+
+    pass(&c, &pay(&c, funder_a(&c.env), 300_0000000, id(&c.env, 60)));
+    assert_eq!(c.token.balance(&c.supplier), 300_0000000);
+}
