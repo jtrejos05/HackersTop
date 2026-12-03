@@ -249,6 +249,45 @@ test("deleting a customer erases its data and revokes its attestation", async ()
   assert.equal(list.body.length, 0);
 });
 
+test("changing an accepted file revokes its attestation until a new review", async () => {
+  const { app, registry } = setup();
+  const donor = Keypair.random();
+  const auth = { Authorization: `Bearer ${await login(app, donor)}` };
+  const res = await request(app).put("/customer").set(auth).send(donorFields).expect(202);
+  const id = res.body.id as string;
+  const decide = (decision: string) =>
+    request(app)
+      .post(`/admin/customers/${id}/decision`)
+      .set("Authorization", OFFICER)
+      .send({ decision })
+      .expect(200);
+  await decide("ACCEPTED");
+
+  // Sending the same data again changes nothing.
+  await request(app).put("/customer").set(auth).send(donorFields).expect(202);
+  let view = await request(app).get("/customer").set(auth).expect(200);
+  assert.equal(view.body.status, "ACCEPTED");
+  assert.deepEqual(registry.calls, [`attest ${donor.publicKey()} Kyc 1`]);
+
+  // New data: the attestation is revoked and the file goes back to review.
+  await request(app)
+    .put("/customer")
+    .set(auth)
+    .send({ ...donorFields, id_number: "1020304051" })
+    .expect(202);
+  view = await request(app).get("/customer").set(auth).expect(200);
+  assert.equal(view.body.status, "PROCESSING");
+  assert.equal(registry.calls.at(-1), `revoke ${donor.publicKey()} Kyc updated`);
+  let onChain = await request(app).get(`/identity/${donor.publicKey()}`).expect(200);
+  assert.equal(onChain.body.kyc, "Revoked");
+
+  // Rejected after the change: it stays revoked, never verified.
+  await decide("REJECTED");
+  onChain = await request(app).get(`/identity/${donor.publicKey()}`).expect(200);
+  assert.equal(onChain.body.kyc, "Revoked");
+  assert.equal(registry.calls.filter((c) => c.startsWith("revoke")).length, 1);
+});
+
 test("an officer can reject, and only files under review are decided", async () => {
   const { app, registry } = setup();
   const auth = { Authorization: `Bearer ${await login(app, Keypair.random())}` };
