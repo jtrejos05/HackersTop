@@ -505,6 +505,7 @@ impl BudgetTreasury {
                     proposal_id: proposal.id,
                     registry: Some(c.registry.clone()),
                     min_level: c.min_level,
+                    payees: c.payees,
                     proposer: proposal.proposer.clone(),
                     approver: approver.clone(),
                 }
@@ -516,6 +517,7 @@ impl BudgetTreasury {
                     proposal_id: proposal.id,
                     registry: None,
                     min_level: 0,
+                    payees: false,
                     proposer: proposal.proposer.clone(),
                     approver: approver.clone(),
                 }

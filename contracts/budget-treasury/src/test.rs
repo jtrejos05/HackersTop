@@ -928,6 +928,7 @@ fn require_kyc(c: &Ctx, k: &Kyc, min_level: u32) -> u64 {
         &Action::SetCompliance(Compliance {
             registry: k.registry.address.clone(),
             min_level,
+            payees: false,
         }),
     );
     c.client.approve(&c.approver, &pid);
@@ -1016,6 +1017,7 @@ fn the_policy_is_an_admin_decision_and_can_be_lifted() {
     let policy = Action::SetCompliance(Compliance {
         registry: k.registry.address.clone(),
         min_level: 1,
+        payees: false,
     });
     let operator = Address::generate(&c.env);
     let approver = Address::generate(&c.env);
@@ -1052,7 +1054,8 @@ fn an_invalid_policy_is_refused() {
                 &c.coordinator,
                 &Action::SetCompliance(Compliance {
                     registry,
-                    min_level
+                    min_level,
+                    payees: false,
                 })
             ),
             Err(Ok(Error::InvalidPolicy))
@@ -1094,6 +1097,7 @@ fn compliance_events() {
             proposal_id: pid,
             registry: Some(k.registry.address.clone()),
             min_level: 1,
+            payees: false,
             proposer: c.coordinator.clone(),
             approver: c.approver.clone(),
         }
@@ -1112,6 +1116,7 @@ fn compliance_events() {
             proposal_id: pid,
             registry: None,
             min_level: 0,
+            payees: false,
             proposer: c.coordinator.clone(),
             approver: c.approver.clone(),
         }
@@ -1181,6 +1186,7 @@ fn a_rejected_policy_leaves_funding_open() {
         &Action::SetCompliance(Compliance {
             registry: k.registry.address.clone(),
             min_level: 1,
+            payees: false,
         }),
     );
     // Pending: not in force yet.
