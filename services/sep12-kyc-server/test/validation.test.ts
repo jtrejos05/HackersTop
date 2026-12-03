@@ -141,3 +141,13 @@ test("registration numbers outside Colombia use a plain format", () => {
   // Without a country there is no NIT check digit to apply.
   assert.deepEqual(validateFields({ "organization.registration_number": "900123456-1" }), {});
 });
+
+test("an organisation website is a full http(s) URL", () => {
+  assert.deepEqual(validateFields({ "organization.website": "https://example.org" }), {});
+  assert.deepEqual(validateFields({ "organization.website": "http://example.org/about" }), {});
+  for (const website of ["example.org", "ftp://example.org", "https://"]) {
+    assert.deepEqual(Object.keys(validateFields({ "organization.website": website })), [
+      "organization.website",
+    ]);
+  }
+});
