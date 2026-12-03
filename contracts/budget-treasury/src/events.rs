@@ -144,8 +144,8 @@ pub struct ContractUpgraded {
 
 /// Topics: `("compliance_set", proposal_id)`. Who may fund the treasury
 /// changed: from now on `fund` only accepts donors that `registry` verified
-/// (KYC or KYB) at `min_level` or above. `registry` is `None` when the
-/// requirement is lifted. Not part of `proof-of-spend/1`; see
+/// (KYC or KYB) at `min_level` or above and, with `payees`, only pays
+/// recipients it verified. `registry` is `None` when the requirement is lifted. Not part of `proof-of-spend/1`; see
 /// `docs/identity.md`.
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -154,6 +154,7 @@ pub struct ComplianceSet {
     pub proposal_id: u64,
     pub registry: Option<Address>,
     pub min_level: u32,
+    pub payees: bool,
     pub proposer: Address,
     pub approver: Address,
 }

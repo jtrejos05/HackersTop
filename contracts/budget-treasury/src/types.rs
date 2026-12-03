@@ -97,9 +97,11 @@ pub struct Payment {
     pub reference: BytesN<32>,
 }
 
-/// Who may fund the treasury. When set, `fund` only accepts money from an
-/// address the identity registry has verified, as a person (KYC) or as an
-/// organisation (KYB), at `min_level` or above. See `docs/identity.md`.
+/// Who may fund the treasury, and optionally who it may pay. When set, `fund`
+/// only accepts money from an address the identity registry has verified, as
+/// a person (KYC) or as an organisation (KYB), at `min_level` or above. With
+/// `payees`, `Pay` also requires its recipient to be verified the same way.
+/// See `docs/identity.md`.
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Compliance {
@@ -107,6 +109,8 @@ pub struct Compliance {
     pub registry: Address,
     /// `1` (basic) or `2` (enhanced).
     pub min_level: u32,
+    /// Also require the recipient of every payment (`Pay.to`) to be verified.
+    pub payees: bool,
 }
 
 #[contracttype]
@@ -189,4 +193,7 @@ pub enum Error {
     /// A compliance policy needs a level of 1 or 2 and a registry other than
     /// the treasury itself.
     InvalidPolicy = 18,
+    /// The policy covers payees, and the identity registry has no valid KYC
+    /// or KYB attestation of the payment's recipient at the required level.
+    PayeeNotVerified = 19,
 }

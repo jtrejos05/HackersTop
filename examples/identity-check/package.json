@@ -1,0 +1,24 @@
+{
+  "name": "@truway/identity-check",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Read-only check of a donor's or a foundation's verification in identity-registry, and of what a treasury's compliance policy lets them do. No account needed.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "check": "tsx src/cli.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test test/*.test.ts"
+  },
+  "dependencies": {
+    "@stellar/stellar-sdk": "^17.5.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.0"
+  }
+}

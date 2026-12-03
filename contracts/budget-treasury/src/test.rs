@@ -928,6 +928,7 @@ fn require_kyc(c: &Ctx, k: &Kyc, min_level: u32) -> u64 {
         &Action::SetCompliance(Compliance {
             registry: k.registry.address.clone(),
             min_level,
+            payees: false,
         }),
     );
     c.client.approve(&c.approver, &pid);
@@ -1016,6 +1017,7 @@ fn the_policy_is_an_admin_decision_and_can_be_lifted() {
     let policy = Action::SetCompliance(Compliance {
         registry: k.registry.address.clone(),
         min_level: 1,
+        payees: false,
     });
     let operator = Address::generate(&c.env);
     let approver = Address::generate(&c.env);
@@ -1052,7 +1054,8 @@ fn an_invalid_policy_is_refused() {
                 &c.coordinator,
                 &Action::SetCompliance(Compliance {
                     registry,
-                    min_level
+                    min_level,
+                    payees: false,
                 })
             ),
             Err(Ok(Error::InvalidPolicy))
@@ -1094,6 +1097,7 @@ fn compliance_events() {
             proposal_id: pid,
             registry: Some(k.registry.address.clone()),
             min_level: 1,
+            payees: false,
             proposer: c.coordinator.clone(),
             approver: c.approver.clone(),
         }
@@ -1112,6 +1116,7 @@ fn compliance_events() {
             proposal_id: pid,
             registry: None,
             min_level: 0,
+            payees: false,
             proposer: c.coordinator.clone(),
             approver: c.approver.clone(),
         }
@@ -1181,6 +1186,7 @@ fn a_rejected_policy_leaves_funding_open() {
         &Action::SetCompliance(Compliance {
             registry: k.registry.address.clone(),
             min_level: 1,
+            payees: false,
         }),
     );
     // Pending: not in force yet.
@@ -1211,4 +1217,136 @@ fn a_policy_keeps_funds_received_before_it() {
     );
     assert_eq!(c.token.balance(&c.client.address), 100_0000000);
     assert_eq!(fund_once(&c, &c.funder), Err(Error::DonorNotVerified));
+}
+
+// ---- Verified payees ----
+
+/// Requires verified donors and payees at `min_level`.
+fn require_verified_payees(c: &Ctx, k: &Kyc, min_level: u32) -> u64 {
+    pass(
+        c,
+        &Action::SetCompliance(Compliance {
+            registry: k.registry.address.clone(),
+            min_level,
+            payees: true,
+        }),
+    )
+}
+
+#[test]
+fn with_payees_in_the_policy_only_verified_payees_are_paid() {
+    let c = setup();
+    usdc_line(&c);
+    let k = registry(&c);
+    require_verified_payees(&c, &k, 1);
+
+    let payment = pay(&c, funder_a(&c.env), 300_0000000, id(&c.env, 60));
+    assert_eq!(
+        c.client.try_propose(&c.coordinator, &payment),
+        Err(Ok(Error::PayeeNotVerified))
+    );
+
+    // The supplier completes KYB with the verifier.
+    verify(&c, &k, &c.supplier, identity_registry::IdentityKind::Kyb, 1);
+    pass(&c, &payment);
+    assert_eq!(c.token.balance(&c.supplier), 300_0000000);
+}
+
+#[test]
+fn a_donor_only_policy_leaves_payees_unchecked() {
+    let c = setup();
+    usdc_line(&c);
+    let k = registry(&c);
+    require_kyc(&c, &k, 1);
+    assert!(!c.client.compliance().unwrap().payees);
+
+    pass(&c, &pay(&c, funder_a(&c.env), 300_0000000, id(&c.env, 60)));
+    assert_eq!(c.token.balance(&c.supplier), 300_0000000);
+}
+
+#[test]
+fn a_payee_revoked_before_approval_is_not_paid() {
+    let c = setup();
+    usdc_line(&c);
+    let k = registry(&c);
+    require_verified_payees(&c, &k, 1);
+    verify(&c, &k, &c.supplier, identity_registry::IdentityKind::Kyb, 1);
+    let pid = c.client.propose(
+        &c.coordinator,
+        &pay(&c, funder_a(&c.env), 300_0000000, id(&c.env, 60)),
+    );
+
+    k.registry.revoke(
+        &k.verifier,
+        &c.supplier,
+        &identity_registry::IdentityKind::Kyb,
+        &symbol_short!("sanctions"),
+    );
+    assert_eq!(
+        c.client.try_approve(&c.approver, &pid),
+        Err(Ok(Error::PayeeNotVerified))
+    );
+    assert_eq!(
+        c.client.proposal(&pid).unwrap().status,
+        ProposalStatus::Pending
+    );
+    assert_eq!(c.token.balance(&c.supplier), 0);
+}
+
+#[test]
+fn the_payee_level_follows_the_policy() {
+    let c = setup();
+    usdc_line(&c);
+    let k = registry(&c);
+    require_verified_payees(&c, &k, 2);
+    let payment = pay(&c, funder_a(&c.env), 300_0000000, id(&c.env, 60));
+
+    verify(&c, &k, &c.supplier, identity_registry::IdentityKind::Kyb, 1);
+    assert_eq!(
+        c.client.try_propose(&c.coordinator, &payment),
+        Err(Ok(Error::PayeeNotVerified))
+    );
+    verify(&c, &k, &c.supplier, identity_registry::IdentityKind::Kyb, 2);
+    pass(&c, &payment);
+    assert_eq!(c.token.balance(&c.supplier), 300_0000000);
+}
+
+#[test]
+fn expenses_paid_off_ledger_are_not_payee_checked() {
+    // An expense names its payee only by hash (`payee_ref`), so there is no
+    // address to look up: the payee policy applies to on-ledger payments.
+    let c = setup();
+    cop_lines(&c);
+    let k = registry(&c);
+    require_verified_payees(&c, &k, 1);
+    pass(
+        &c,
+        &expense(&c, funder_a(&c.env), 100_000_0000000, id(&c.env, 61)),
+    );
+    let line = c
+        .client
+        .line(&project(&c.env), &food(&c.env), &funder_a(&c.env))
+        .unwrap();
+    assert_eq!(line.paid, 100_000_0000000);
+}
+
+#[test]
+fn the_compliance_event_says_whether_payees_are_checked() {
+    let c = setup();
+    let k = registry(&c);
+    let addr = c.client.address.clone();
+    let pid = require_verified_payees(&c, &k, 1);
+    let events = c.env.events().all().filter_by_contract(&addr);
+    assert_eq!(
+        events.events()[0],
+        ComplianceSet {
+            proposal_id: pid,
+            registry: Some(k.registry.address.clone()),
+            min_level: 1,
+            payees: true,
+            proposer: c.coordinator.clone(),
+            approver: c.approver.clone(),
+        }
+        .to_xdr(&c.env, &addr)
+    );
 }

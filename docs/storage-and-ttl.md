@@ -27,7 +27,7 @@ Keys are the variants of `DataKey` in
 | `Line(LineKey)` | persistent | `BudgetLine` | One entry per project, line and funding source |
 | `Funds(FundKey)` | persistent | `i128` | One entry per project and funding source |
 | `Receipt(hash)` | persistent | Proposal id that used the document | Enforces single use of each supporting document |
-| `Compliance` | instance | `Compliance { registry, min_level }`, absent when anyone may fund | Read by every `fund` |
+| `Compliance` | instance | `Compliance { registry, min_level, payees }`, absent when anyone may fund | Read by every `fund`, and by every `Pay` |
 
 ## Layout of `identity-registry`
 
