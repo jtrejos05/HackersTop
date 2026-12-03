@@ -193,4 +193,7 @@ pub enum Error {
     /// A compliance policy needs a level of 1 or 2 and a registry other than
     /// the treasury itself.
     InvalidPolicy = 18,
+    /// The policy covers payees, and the identity registry has no valid KYC
+    /// or KYB attestation of the payment's recipient at the required level.
+    PayeeNotVerified = 19,
 }

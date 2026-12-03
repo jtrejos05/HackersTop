@@ -67,19 +67,27 @@ fn check_compliance(env: &Env, c: &Compliance) -> Result<(), Error> {
     Ok(())
 }
 
-/// With a compliance policy, a donor must be verified by the registry, as a
-/// person (KYC) or as an organisation (KYB).
-fn check_donor(env: &Env, from: &Address) -> Result<(), Error> {
-    let Some(c) = storage::compliance(env) else {
-        return Ok(());
-    };
+/// Whether the policy's registry verifies `who`, as a person (KYC) or as an
+/// organisation (KYB), at the policy's level.
+fn verified_by(env: &Env, c: &Compliance, who: &Address) -> bool {
     let registry = IdentityRegistryClient::new(env, &c.registry);
-    if registry.is_verified(from, &IdentityKind::Kyc, &c.min_level)
-        || registry.is_verified(from, &IdentityKind::Kyb, &c.min_level)
-    {
-        Ok(())
-    } else {
-        Err(Error::DonorNotVerified)
+    registry.is_verified(who, &IdentityKind::Kyc, &c.min_level)
+        || registry.is_verified(who, &IdentityKind::Kyb, &c.min_level)
+}
+
+/// With a compliance policy, a donor must be verified by the registry.
+fn check_donor(env: &Env, from: &Address) -> Result<(), Error> {
+    match storage::compliance(env) {
+        Some(c) if !verified_by(env, &c, from) => Err(Error::DonorNotVerified),
+        _ => Ok(()),
+    }
+}
+
+/// With a policy that covers payees, a payment's recipient must be verified.
+fn check_payee(env: &Env, to: &Address) -> Result<(), Error> {
+    match storage::compliance(env) {
+        Some(c) if c.payees && !verified_by(env, &c, to) => Err(Error::PayeeNotVerified),
+        _ => Ok(()),
     }
 }
 
@@ -125,8 +133,9 @@ fn check_expense(env: &Env, x: &Expense) -> Result<BudgetLine, Error> {
     check_spend(env, &key, x.amount, &x.chart, &x.receipt_hash)
 }
 
-/// A payment also needs its line to be in the treasury asset and enough funds
-/// from its source for this project.
+/// A payment also needs its line to be in the treasury asset, enough funds
+/// from its source for this project and, if the policy covers payees, a
+/// verified recipient.
 fn check_payment(env: &Env, p: &Payment) -> Result<BudgetLine, Error> {
     let key = line_key(&p.project, &p.line, &p.source);
     let line = check_spend(env, &key, p.amount, &p.chart, &p.receipt_hash)?;
@@ -140,6 +149,7 @@ fn check_payment(env: &Env, p: &Payment) -> Result<BudgetLine, Error> {
     if storage::funds(env, &fund) < p.amount {
         return Err(Error::InsufficientFunds);
     }
+    check_payee(env, &p.to)?;
     Ok(line)
 }
 
