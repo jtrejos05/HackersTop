@@ -76,6 +76,20 @@ test("screening flags watchlist names", () => {
   assert.deepEqual(screen({ first_name: "Ana" }, ["juan pérez"]), []);
 });
 
+test("screening is not fooled by case, accents or extra spaces", () => {
+  const watchlist = ["juan pérez"];
+  for (const [first_name, last_name] of [
+    ["JUAN", "PEREZ"],
+    ["  Juan ", " Pérez"],
+    ["Juan", "Pe\u0301rez" /* decomposed é */],
+  ]) {
+    assert.deepEqual(screen({ first_name: first_name!, last_name: last_name! }, watchlist), [
+      "juan pérez",
+    ]);
+  }
+  assert.deepEqual(screen({ "organization.director_name": "Juan   Perez" }, watchlist), ["juan pérez"]);
+});
+
 test("a foundation's subject_ref can be recomputed by anyone from its NIT", () => {
   const expected = createHash("sha256").update("kyb:COL:800197268").digest("hex");
   assert.equal(kybSubjectRef("COL", "800.197.268-4"), expected);

@@ -106,15 +106,33 @@ export function validateFields(fields: Record<string, string>, today = new Date(
   return errors;
 }
 
-/** Names that match the watchlist go to manual review with a warning. */
+/**
+ * Folds a name for comparison: no accents, lower case, single spaces.
+ * "JUAN  PEREZ" and "Juan Pérez" are the same person to screening.
+ */
+export function foldName(name: string): string {
+  return name
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * Names that match the watchlist go to manual review with a warning.
+ * Returns the watchlist entries that matched.
+ */
 export function screen(fields: Record<string, string>, watchlist: string[]): string[] {
-  const names = [
-    [fields.first_name, fields.last_name].filter(Boolean).join(" "),
-    fields["organization.name"] ?? "",
-    fields["organization.director_name"] ?? "",
-    ...(fields["organization.shareholder_name"] ?? "").split(","),
-  ]
-    .map((n) => n.trim().toLowerCase())
-    .filter(Boolean);
-  return names.filter((n) => watchlist.includes(n));
+  const names = new Set(
+    [
+      [fields.first_name, fields.last_name].filter(Boolean).join(" "),
+      fields["organization.name"] ?? "",
+      fields["organization.director_name"] ?? "",
+      ...(fields["organization.shareholder_name"] ?? "").split(","),
+    ]
+      .map(foldName)
+      .filter(Boolean),
+  );
+  return watchlist.filter((entry) => names.has(foldName(entry)));
 }
