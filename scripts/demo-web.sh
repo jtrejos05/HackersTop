@@ -42,7 +42,7 @@ set +a
 
 port=${DEMO_PORT:-8642}
 export PORT=$port HOME_DOMAIN=localhost:$port PUBLIC_URL=http://localhost:$port
-export ADMIN_TOKEN=demo-oficial
+export OFFICERS="Oficial de demo:demo-oficial"
 export WATCHLIST="pablo escobar,salvatore mancuso"
 export DATA_DIR="$PWD/.demo/data"
 export WEB_DIR="$PWD/apps/identity-web/dist"

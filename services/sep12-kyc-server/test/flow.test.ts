@@ -8,24 +8,24 @@ import { Keypair, StrKey, TransactionBuilder } from "@stellar/stellar-sdk";
 import request from "supertest";
 
 import { kybSubjectRef } from "../src/attestation.js";
-import { loadConfig } from "../src/config.js";
-import { DryRunRegistry } from "../src/registry.js";
+import { loadConfig, parseOfficers } from "../src/config.js";
+import { DryRunRegistry, type Claim } from "../src/registry.js";
 import { createApp } from "../src/server.js";
 import { Store } from "../src/store.js";
 
 const OFFICER = "Bearer officer-token";
+const SECOND_OFFICER = "Bearer second-officer-token";
 
-function setup(treasuryAdmins: Record<string, string[]> = {}) {
+function setup(treasuryAdmins: Record<string, string[]> = {}, registry = new DryRunRegistry(treasuryAdmins)) {
   const config = loadConfig({
     SIGNING_SECRET: Keypair.random().secret(),
     JWT_SECRET: "jwt-secret",
-    ADMIN_TOKEN: "officer-token",
+    OFFICERS: "Ana Officer:officer-token, Luis Officer:second-officer-token",
     SUBJECT_HMAC_KEY: "subject-key",
     HOME_DOMAIN: "kyc.test",
     DATA_DIR: mkdtempSync(join(tmpdir(), "sep12-")),
     WATCHLIST: "pablo escobar",
   });
-  const registry = new DryRunRegistry(treasuryAdmins);
   const app = createApp({ config, store: new Store(config.dataDir), registry });
   return { app, registry };
 }
@@ -315,4 +315,70 @@ test("stellar.toml announces the SEP-10 and SEP-12 endpoints", async () => {
   assert.match(res.text, /KYC_SERVER = "http:\/\/kyc\.test"/);
   assert.match(res.text, /WEB_AUTH_ENDPOINT = "http:\/\/kyc\.test\/auth"/);
   assert.match(res.text, /SIGNING_KEY = "G[A-Z2-7]{55}"/);
+});
+
+test("the evidence names the officer who owns the token, whatever the request says", async () => {
+  const { app } = setup();
+  const donor = Keypair.random();
+  const auth = { Authorization: `Bearer ${await login(app, donor)}` };
+  const res = await request(app).put("/customer").set(auth).send(donorFields).expect(202);
+
+  await request(app).get("/admin/customers").set("Authorization", "Bearer not-a-token").expect(401);
+  await request(app).get("/admin/customers").set("X-Officer", "Ana Officer").expect(401);
+  await request(app)
+    .post(`/admin/customers/${res.body.id}/decision`)
+    .set("Authorization", SECOND_OFFICER)
+    .set("X-Officer", "Ana Officer")
+    .send({ decision: "ACCEPTED" })
+    .expect(200);
+  const evidence = await request(app)
+    .get(`/admin/customers/${res.body.id}/evidence`)
+    .set("Authorization", OFFICER)
+    .expect(200);
+  assert.equal(evidence.body.record.officer, "Luis Officer");
+});
+
+test("officers need distinct names and tokens of 8 or more characters", () => {
+  assert.deepEqual(
+    parseOfficers("Ana:token-aaa, Luis:token-bbb").map((o) => o.name),
+    ["Ana", "Luis"],
+  );
+  assert.throws(() => parseOfficers("Ana:short"), /8 or more/);
+  assert.throws(() => parseOfficers("token-without-name"), /needs a name/);
+  assert.throws(() => parseOfficers("Ana:token-aaa,Ana:token-bbb"), /different name/);
+  assert.throws(() => parseOfficers("Ana:token-aaa,Luis:token-aaa"), /different token/);
+});
+
+test("if the treasury cannot be attested, the representative's attestation is withdrawn", async () => {
+  const rep = Keypair.random();
+  const treasury = StrKey.encodeContract(Buffer.alloc(32, 9));
+  // The ledger accepts the first attestation and fails on the second.
+  class Flaky extends DryRunRegistry {
+    override async attest(subject: string, claim: Claim): Promise<undefined> {
+      if (subject === treasury) throw new Error("RPC unavailable");
+      return super.attest(subject, claim);
+    }
+  }
+  const registry = new Flaky({ [treasury]: [rep.publicKey()] });
+  const { app } = setup({}, registry);
+  const auth = { Authorization: `Bearer ${await login(app, rep)}` };
+  const res = await request(app)
+    .put("/customer")
+    .set(auth)
+    .send({ ...foundationFields, stellar_treasury: treasury })
+    .expect(202);
+
+  await request(app)
+    .post(`/admin/customers/${res.body.id}/decision`)
+    .set("Authorization", OFFICER)
+    .send({ decision: "ACCEPTED" })
+    .expect(500);
+
+  assert.equal(await registry.status(rep.publicKey(), "Kyb"), "Revoked");
+  assert.deepEqual(registry.calls, [`attest ${rep.publicKey()} Kyb 1`, `revoke ${rep.publicKey()} Kyb aborted`]);
+  const list = await request(app).get("/admin/customers").set("Authorization", OFFICER).expect(200);
+  const c = list.body.find((x: { id: string }) => x.id === res.body.id);
+  assert.equal(c.status, "PROCESSING", "the file stays in review, to be accepted again");
+  assert.equal(c.attestations.length, 1);
+  assert.equal(c.attestations[0].revoked.reason, "aborted");
 });

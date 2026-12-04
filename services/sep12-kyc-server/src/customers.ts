@@ -152,9 +152,14 @@ export async function accept(
     expiresAt: Math.floor(decidedAt.getTime() / 1000) + cfg.validityDays * 24 * 60 * 60,
   };
   const attestations: OnChainAttestation[] = [];
-  for (const subject of subjects) {
-    const txHash = await registry.attest(subject, claim);
-    attestations.push({ subject, ...claim, txHash });
+  try {
+    for (const subject of subjects) {
+      const txHash = await registry.attest(subject, claim);
+      attestations.push({ subject, ...claim, txHash });
+    }
+  } catch (e) {
+    await undoPartial(c, attestations, registry, store);
+    throw e;
   }
 
   c.status = "ACCEPTED";
@@ -173,6 +178,27 @@ export function reject(c: Customer, officer: string, message: string, store: Sto
   c.decidedAt = new Date().toISOString();
   c.decidedBy = officer;
   store.save(c);
+}
+
+/**
+ * An acceptance is all or nothing: when a later attestation fails, the ones
+ * already on chain are revoked and the file stays in review. Each one is
+ * recorded, so a revocation that fails too can still be done by `revokeAll`.
+ */
+async function undoPartial(
+  c: Customer,
+  written: OnChainAttestation[],
+  registry: Registry,
+  store: Store,
+): Promise<void> {
+  if (written.length === 0) return;
+  c.attestations.push(...written);
+  store.save(c);
+  try {
+    await revokeAll(c, "aborted", registry);
+  } finally {
+    store.save(c);
+  }
 }
 
 /** Revokes every active on-chain attestation of the customer. */

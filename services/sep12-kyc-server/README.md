@@ -21,8 +21,11 @@ leaves this server.
 | Officers | `POST /admin/customers/:id/revoke` | `{"reason":"fraud"}` revokes on chain |
 | Officers | `GET /admin/customers/:id/evidence` | The sealed record behind `evidence_hash`, for auditors |
 
-Officer endpoints need `Authorization: Bearer $ADMIN_TOKEN`; `X-Officer` names the officer in
-the evidence record.
+Each officer has a token of its own (`OFFICERS="Ana Gómez:<token>,Luis Pérez:<token>"`) and sends
+it as `Authorization: Bearer <token>`. The name in the sealed evidence is the token's owner, so
+nobody can decide in someone else's name. If an acceptance writes the representative's
+attestation but the treasury's fails, the first one is revoked (`aborted`) and the file stays in
+review.
 
 ## Checks
 
@@ -64,8 +67,8 @@ curl -s -X PUT localhost:8000/customer -H "Authorization: Bearer $TOKEN" \
   -H 'content-type: application/json' -d '{"type":"donor","first_name":"Ana", ...}'
 
 # 3. Review
-curl -s localhost:8000/admin/customers?status=PROCESSING -H "Authorization: Bearer $ADMIN_TOKEN"
-curl -s -X POST localhost:8000/admin/customers/<id>/decision -H "Authorization: Bearer $ADMIN_TOKEN" \
+curl -s localhost:8000/admin/customers?status=PROCESSING -H "Authorization: Bearer $OFFICER_TOKEN"
+curl -s -X POST localhost:8000/admin/customers/<id>/decision -H "Authorization: Bearer $OFFICER_TOKEN" \
   -H 'content-type: application/json' -d '{"decision":"ACCEPTED"}'
 ```
 
@@ -78,6 +81,8 @@ curl -s -X POST localhost:8000/admin/customers/<id>/decision -H "Authorization: 
 - Storage is a JSON file and a folder: fine for a reference server, not for production, which
   needs encryption at rest and access logs.
 - SEP-12 `PUT /customer/verification` (confirmation codes) is not implemented.
+- One officer decides a file. Truway asks two signatures to spend; a second review before
+  attesting (four eyes) would follow the same rule and is not implemented.
 
 ## End to end on testnet
 

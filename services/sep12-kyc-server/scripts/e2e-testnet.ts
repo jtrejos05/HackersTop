@@ -106,7 +106,7 @@ async function main() {
   const config = loadConfig({
     SIGNING_SECRET: Keypair.random().secret(),
     JWT_SECRET: randomBytes(32).toString("hex"),
-    ADMIN_TOKEN: OFFICER.slice(7),
+    OFFICERS: `e2e:${OFFICER.slice(7)}`,
     SUBJECT_HMAC_KEY: randomBytes(32).toString("hex"),
     HOME_DOMAIN: "kyc.e2e.test",
     DATA_DIR: mkdtempSync(join(tmpdir(), "sep12-e2e-")),
