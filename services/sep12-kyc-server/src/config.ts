@@ -1,4 +1,5 @@
 import { Keypair, Networks } from "@stellar/stellar-sdk";
+import { createHash } from "node:crypto";
 
 /** Where attestations go: a deployed identity-registry, or nowhere (dry run). */
 export interface SorobanConfig {
@@ -22,8 +23,11 @@ export interface Config {
   signingSecret: string;
   jwtSecret: string;
   jwtTtlSecs: number;
-  /** Bearer token for the review endpoints of compliance officers. */
-  adminToken: string;
+  /**
+   * Compliance officers, each with a bearer token of its own. The name that
+   * goes into the sealed evidence comes from the token, never from the request.
+   */
+  officers: Officer[];
   /**
    * Key of the HMAC that turns a person's id number into `subject_ref`. Only
    * this verifier can link the hash back to the person (cédulas are short
@@ -38,6 +42,36 @@ export interface Config {
   soroban?: SorobanConfig;
   /** Optional folder of a built web app (apps/identity-web/dist) served at `/`. */
   webDir?: string;
+}
+
+export interface Officer {
+  name: string;
+  /** sha256 of the token, compared in constant time. */
+  tokenHash: Buffer;
+}
+
+export const hashToken = (token: string): Buffer => createHash("sha256").update(token).digest();
+
+/** `OFFICERS="Ana Gómez:token-a,Luis Pérez:token-b"`: a name and a token per officer. */
+export function parseOfficers(spec: string): Officer[] {
+  const officers = spec
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .map((entry) => {
+      const i = entry.indexOf(":");
+      const name = entry.slice(0, i).trim();
+      const token = entry.slice(i + 1).trim();
+      if (i < 1 || !name || token.length < 8) {
+        throw new Error(`OFFICERS: "${name || entry}" needs a name and a token of 8 or more characters`);
+      }
+      return { name, tokenHash: hashToken(token) };
+    });
+  const names = new Set(officers.map((o) => o.name));
+  if (names.size !== officers.length) throw new Error("OFFICERS: each officer needs a different name");
+  const tokens = new Set(officers.map((o) => o.tokenHash.toString("hex")));
+  if (tokens.size !== officers.length) throw new Error("OFFICERS: each officer needs a different token");
+  return officers;
 }
 
 function required(env: NodeJS.ProcessEnv, name: string): string {
@@ -67,7 +101,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     signingSecret,
     jwtSecret: required(env, "JWT_SECRET"),
     jwtTtlSecs: Number(env.JWT_TTL_SECS ?? 3600),
-    adminToken: required(env, "ADMIN_TOKEN"),
+    officers: parseOfficers(required(env, "OFFICERS")),
     subjectKey: required(env, "SUBJECT_HMAC_KEY"),
     validityDays: Number(env.ATTESTATION_VALIDITY_DAYS ?? 365),
     dataDir: env.DATA_DIR ?? "data",

@@ -1,10 +1,11 @@
 import { Keypair, StrKey } from "@stellar/stellar-sdk";
+import { timingSafeEqual } from "node:crypto";
 import { resolve } from "node:path";
 
 import express, { type NextFunction, type Request, type Response } from "express";
 import multer from "multer";
 
-import type { Config } from "./config.js";
+import { hashToken, type Config } from "./config.js";
 import {
   HttpError,
   accept,
@@ -185,12 +186,17 @@ export function createApp({ config, store, registry }: Deps) {
 
   // ---- Compliance officers ----
 
+  // Each officer has a token; who decided is the token's owner, so nobody can
+  // sign the evidence in someone else's name.
   const officer = (req: Request, res: Response, next: NextFunction) => {
-    if (req.header("authorization") !== `Bearer ${config.adminToken}`) {
+    const auth = req.header("authorization") ?? "";
+    const presented = auth.startsWith("Bearer ") ? hashToken(auth.slice(7)) : undefined;
+    const who = presented && config.officers.find((o) => timingSafeEqual(o.tokenHash, presented));
+    if (!who) {
       res.status(401).json({ error: "Officer token required" });
       return;
     }
-    res.locals.officer = String(req.header("x-officer") ?? "officer");
+    res.locals.officer = who.name;
     next();
   };
 
