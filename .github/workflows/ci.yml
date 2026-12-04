@@ -87,6 +87,10 @@ jobs:
             echo '```'
             cat wasm-sizes.txt
             echo '```'
+            echo '### WASM SHA-256 (compare with wasm_hash in deployments/)'
+            echo '```'
+            (cd target/wasm32v1-none/release && sha256sum *.wasm)
+            echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:

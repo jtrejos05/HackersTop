@@ -14,6 +14,7 @@ Fields per contract instance:
 |---|---|
 | `contract_id` | Deployed contract address (`C...`) |
 | `wasm_hash` | SHA-256 of the installed WASM; rebuild `source_commit` to check it |
+| `build_verified`, `build_check` | Whether someone compared `wasm_hash` with a build of the source, and how: the CI run whose `wasm` artifact matches, and the command to fetch the deployed code |
 | `source_commit` | Commit of this repository the WASM was built from |
 | `deployed_at` | Deployment date (ISO 8601) |
 | `deployer` | Account that paid for the deployment. It is not a member of the treasury |

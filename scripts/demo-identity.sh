@@ -182,9 +182,10 @@ step "Record in deployments/$NET.json"
 node - "deployments/$NET.json" "$REG" "$TRE" "$XLM" "$(git rev-parse --short HEAD)" \
   "$(stellar contract info meta --wasm "$REG_WASM" 2>/dev/null | sed -n 's/.*event_schema: //p')" \
   "$(addr council1)" "$(addr council2)" "$(addr coordinator)" "$(addr approver)" "$(addr verifier)" \
-  "$NIT_REF" "${evidence[@]}" <<'JS'
+  "$NIT_REF" "$REG_WASM" "$TRE_WASM" "${evidence[@]}" <<'JS'
 const fs = require("fs");
-const [path, reg, tre, xlm, commit, schema, c1, c2, coord, appr, verifier, nitRef, ...ev] =
+const sha256 = (file) => require("crypto").createHash("sha256").update(fs.readFileSync(file)).digest("hex");
+const [path, reg, tre, xlm, commit, schema, c1, c2, coord, appr, verifier, nitRef, regWasm, treWasm, ...ev] =
   process.argv.slice(2);
 const m = JSON.parse(fs.readFileSync(path, "utf8"));
 const today = new Date().toISOString().slice(0, 10);
@@ -200,6 +201,7 @@ retire("identity-registry");
 retire("budget-treasury-kyc-demo");
 m.contracts["identity-registry"] = {
   contract_id: reg,
+  wasm_hash: sha256(regWasm),
   source_commit: commit,
   deployed_at: today,
   admins: [c1, c2],
@@ -210,6 +212,7 @@ m.contracts["identity-registry"] = {
 };
 m.contracts["budget-treasury-kyc-demo"] = {
   contract_id: tre,
+  wasm_hash: sha256(treWasm),
   source_commit: commit,
   version: "0.5.0",
   deployed_at: today,

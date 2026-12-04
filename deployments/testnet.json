@@ -48,6 +48,7 @@
     },
     "identity-registry": {
       "contract_id": "CBJDEHAIIJA4QC4USEY4Z7GY5WA3T3V56KH74TMHXGUHERHMU27EUVCX",
+      "wasm_hash": "eab054e431cc53402c06a4301aa329893f30c508a203492313fcb11e93fb7d86",
       "source_commit": "f893074",
       "deployed_at": "2026-12-03",
       "admins": [
@@ -63,11 +64,26 @@
         }
       },
       "event_schema": "identity-registry/1",
-      "build_verified": false,
-      "purpose": "Demo registry of scripts/demo-identity.sh. Council, verifier and subjects are throwaway testnet identities."
+      "build_verified": true,
+      "build_check": {
+        "ci_run": "https://github.com/jtrejos05/HackersTop/actions/runs/47245186753",
+        "ci_artifact": "wasm/identity_registry.wasm",
+        "result": "The WASM that CI builds from main (a2af8ca; contracts unchanged since f893074) has the same SHA-256 as the code installed on testnet.",
+        "how": "stellar contract fetch --id <contract_id> --network testnet -o deployed.wasm && sha256sum deployed.wasm"
+      },
+      "purpose": "Demo registry of scripts/demo-identity.sh. Council, verifier and subjects are throwaway testnet identities.",
+      "evidence": {
+        "how": "npm run e2e:testnet in services/sep12-kyc-server (SEP-10, SEP-12, officer review, on-chain attestation), run on 2026-12-03",
+        "sep12_unverified_donor_refused": "simulation error Error(Contract, #17)",
+        "sep12_accepted_attested": "https://stellar.expert/explorer/testnet/tx/0b3b4ada21b62547e6c8012dc7587c4fef124e53002ccc992b84073b71cbf930",
+        "sep12_verified_donor_funds": "https://stellar.expert/explorer/testnet/tx/854dac134b084f8fb78ad02a6bed00cdaf446abfe86736b23aa8a50536b06982",
+        "sep12_officer_revoked": "https://stellar.expert/explorer/testnet/tx/8b7edb4e6aab2110e49309cd8ec4b55629116ed52494167c324576ea92e10ef5",
+        "sep12_revoked_donor_refused": "simulation error Error(Contract, #17)"
+      }
     },
     "budget-treasury-kyc-demo": {
       "contract_id": "CBUZADQPT5S4PJEXRJPI6QCJ2PIRSSK3ZIUCPBLH7XCVBDQTYL433EH6",
+      "wasm_hash": "efda868ef44a5520ca686e89761c694396fd09526c94f9f659ede7033e16b406",
       "source_commit": "f893074",
       "version": "0.5.0",
       "deployed_at": "2026-12-03",
@@ -84,7 +100,13 @@
       },
       "foundation_kyb_subject_ref": "be84328862ed47d3182e836c6a6962a0feb4b35fd7da32c812a148dde62cd041",
       "foundation_nit": "900123456-8 (demo, made up)",
-      "build_verified": false,
+      "build_verified": true,
+      "build_check": {
+        "ci_run": "https://github.com/jtrejos05/HackersTop/actions/runs/47245186753",
+        "ci_artifact": "wasm/budget_treasury.wasm",
+        "result": "The WASM that CI builds from main (a2af8ca; contracts unchanged since f893074) has the same SHA-256 as the code installed on testnet.",
+        "how": "stellar contract fetch --id <contract_id> --network testnet -o deployed.wasm && sha256sum deployed.wasm"
+      },
       "purpose": "Demo treasury of a foundation that accepts only verified donors and pays only verified payees (scripts/demo-identity.sh).",
       "evidence": {
         "accredit_proposed": "https://stellar.expert/explorer/testnet/tx/1dc5018ef2fa280780ae4afaf6c87bff036804873e42f80687d764e10969911c",
