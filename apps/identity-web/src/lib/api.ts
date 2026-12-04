@@ -1,0 +1,143 @@
+/**
+ * The verifier's API (services/sep12-kyc-server): SEP-10 sign-in, the SEP-12
+ * customer file, and the compliance officer's review. Same origin as the app.
+ */
+import { Keypair, TransactionBuilder } from "@stellar/stellar-sdk";
+
+export type CustomerStatus = "NEEDS_INFO" | "PROCESSING" | "ACCEPTED" | "REJECTED";
+
+export interface FieldSpec {
+  type: "string" | "date" | "binary" | "number";
+  description: string;
+  choices?: string[];
+  optional?: boolean;
+  status?: "ACCEPTED" | "PROCESSING" | "REJECTED";
+  error?: string;
+}
+
+export interface CustomerView {
+  id?: string;
+  status: CustomerStatus;
+  fields?: Record<string, FieldSpec>;
+  provided_fields?: Record<string, FieldSpec>;
+  message?: string;
+}
+
+export interface Attestation {
+  subject: string;
+  kind: "Kyc" | "Kyb";
+  level: number;
+  subjectRef: string;
+  evidenceHash: string;
+  expiresAt: number;
+  txHash?: string;
+  revoked?: { reason: string; at: string; txHash?: string };
+}
+
+export interface OfficerCustomer {
+  id: string;
+  account: string;
+  type: string;
+  status: CustomerStatus;
+  fields: Record<string, string>;
+  files: Record<string, { sha256: string; size: number; mimetype: string }>;
+  field_errors: Record<string, string>;
+  warnings: string[];
+  attestations: Attestation[];
+  created_at: string;
+  updated_at: string;
+}
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+async function call<T>(path: string, init: RequestInit & { token?: string } = {}): Promise<T> {
+  const headers = new Headers(init.headers);
+  if (init.token) headers.set("Authorization", `Bearer ${init.token}`);
+  if (init.body && typeof init.body === "string") headers.set("Content-Type", "application/json");
+  let res: Response;
+  try {
+    res = await fetch(path, { ...init, headers });
+  } catch {
+    throw new ApiError(0, "No hay conexión con el verificador. ¿Está corriendo el servidor?");
+  }
+  const body = (await res.json().catch(() => ({}))) as T & { error?: string };
+  if (!res.ok) throw new ApiError(res.status, body.error ?? `Error ${res.status}`);
+  return body;
+}
+
+// ---- SEP-10 ----
+
+/** Signs the server's challenge with the account key and returns the session token. */
+export async function signIn(kp: Keypair): Promise<string> {
+  const challenge = await call<{ transaction: string; network_passphrase: string }>(
+    `/auth?account=${kp.publicKey()}`,
+  );
+  const tx = TransactionBuilder.fromXDR(challenge.transaction, challenge.network_passphrase);
+  tx.sign(kp);
+  const { token } = await call<{ token: string }>("/auth", {
+    method: "POST",
+    body: JSON.stringify({ transaction: tx.toXDR() }),
+  });
+  return token;
+}
+
+// ---- SEP-12 ----
+
+export function getCustomer(token: string, type: string): Promise<CustomerView> {
+  return call(`/customer?type=${encodeURIComponent(type)}`, { token });
+}
+
+export function putCustomer(
+  token: string,
+  type: string,
+  fields: Record<string, string>,
+  files: Record<string, File>,
+): Promise<{ id: string }> {
+  const form = new FormData();
+  form.set("type", type);
+  for (const [k, v] of Object.entries(fields)) form.set(k, v);
+  for (const [k, f] of Object.entries(files)) form.set(k, f);
+  return call("/customer", { method: "PUT", body: form, token });
+}
+
+// ---- Officer ----
+
+const officer = (token: string) => ({ Authorization: `Bearer ${token}` });
+
+export function listCustomers(token: string): Promise<OfficerCustomer[]> {
+  return call("/admin/customers", { headers: officer(token) });
+}
+
+export function decide(
+  token: string,
+  id: string,
+  decision: "ACCEPTED" | "REJECTED",
+  message?: string,
+): Promise<{ status: CustomerStatus; attestations: Attestation[] }> {
+  return call(`/admin/customers/${id}/decision`, {
+    method: "POST",
+    headers: officer(token),
+    body: JSON.stringify({ decision, message }),
+  });
+}
+
+export function revoke(token: string, id: string, reason: string): Promise<{ attestations: Attestation[] }> {
+  return call(`/admin/customers/${id}/revoke`, {
+    method: "POST",
+    headers: officer(token),
+    body: JSON.stringify({ reason }),
+  });
+}
+
+export async function fileUrl(token: string, id: string, field: string): Promise<string> {
+  const res = await fetch(`/admin/customers/${id}/files/${encodeURIComponent(field)}`, { headers: officer(token) });
+  if (!res.ok) throw new ApiError(res.status, "No se pudo abrir el archivo");
+  return URL.createObjectURL(await res.blob());
+}
