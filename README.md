@@ -36,6 +36,7 @@ sabe una fundación quién le dona, y cómo sabe un donante que la fundación es
 | Registro de verificaciones: un consejo de dos firmas acredita verificadores; niveles, vencimiento, revocación y bloqueo por el consejo; sin datos personales en el ledger | [`contracts/identity-registry`](contracts/identity-registry) |
 | Política de cumplimiento del tesoro: solo donantes verificados (`DonorNotVerified`, 17) y, si se pide, solo beneficiarios verificados (`PayeeNotVerified`, 19) | [`contracts/budget-treasury`](contracts/budget-treasury) 0.5.0 |
 | Verificador de referencia SEP-1, SEP-10 y SEP-12: dígito de verificación del NIT (DIAN), cédula como HMAC, listas restrictivas, revisión por un oficial, expediente sellado para auditoría | [`services/sep12-kyc-server`](services/sep12-kyc-server) |
+| Demo web: comprobar una fundación, verificarse y donar, y el escritorio del oficial de cumplimiento | [`apps/identity-web`](apps/identity-web) |
 | Consulta sin cuenta: ¿esta dirección está verificada?, ¿puede donar o recibir pagos de este tesoro? | [`examples/identity-check`](examples/identity-check) |
 | Demo completa en testnet, reproducible | [`scripts/demo-identity.sh`](scripts/demo-identity.sh) |
 | Especificación, decisión de diseño y privacidad (Ley 1581, SARLAFT) | [`docs/identity.md`](docs/identity.md), [ADR 0004](docs/adr/0004-kyc-kyb-attestations.md) |
@@ -61,7 +62,30 @@ XLM, exige donantes y beneficiarios verificados). Todos los datos son de demo; e
 Los rechazos ocurren en la simulación, así que no llegan al ledger. Todo está registrado en
 [`deployments/testnet.json`](deployments/testnet.json).
 
-### Pruébalo
+### La demo web
+
+[`apps/identity-web`](apps/identity-web) es la cara del producto, en español:
+
+- **¿Esta fundación es real?** Cualquiera pega una dirección y ve su constancia leída de la
+  cadena, con un sello. También puede comparar el NIT de la fundación con la huella registrada.
+- **Donar.** El donante crea una cuenta de prueba, entra con SEP-10 y envía su expediente
+  SEP-12. Si intenta donar antes de verificarse, ve el rechazo del contrato. Cuando lo aprueban,
+  dona y recibe el enlace de su transacción.
+- **Revisión.** El oficial de cumplimiento ve la cola de expedientes y las alertas de listas
+  restrictivas. Al aprobar, el verificador firma la constancia en testnet; también puede
+  rechazar o revocar.
+
+```bash
+scripts/demo-web.sh   # http://localhost:8642, token del oficial: demo-oficial
+```
+
+![La constancia de la fundación de demo, sellada y leída de testnet](docs/img/constancia-web.png)
+
+El guion de 3 minutos está en [`apps/identity-web/README.md`](apps/identity-web/README.md). Sin
+navegador, `npm run e2e:testnet` en `services/sep12-kyc-server` recorre el mismo flujo SEP-10 →
+SEP-12 → constancia en cadena → donación → revocación contra testnet.
+
+### Pruébalo desde la terminal
 
 Sin cuenta ni llaves, en tres comandos:
 
