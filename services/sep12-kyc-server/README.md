@@ -78,3 +78,17 @@ curl -s -X POST localhost:8000/admin/customers/<id>/decision -H "Authorization: 
 - Storage is a JSON file and a folder: fine for a reference server, not for production, which
   needs encryption at rest and access logs.
 - SEP-12 `PUT /customer/verification` (confirmation codes) is not implemented.
+
+## End to end on testnet
+
+`npm run e2e:testnet` runs this server against the deployed `identity-registry` and the demo
+treasury (`deployments/testnet.json`): a new donor is refused by the treasury, signs in with
+SEP-10, sends its KYC file with SEP-12, is accepted by an officer and attested on chain, funds
+the treasury, and is refused again once the officer revokes it. It needs the key of an
+accredited verifier, read at run time and never stored:
+
+```bash
+VERIFIER_SECRET=$(stellar keys secret ll-verifier) npm run e2e:testnet
+```
+
+`ll-verifier` is the verifier that `scripts/demo-identity.sh` creates and accredits.
