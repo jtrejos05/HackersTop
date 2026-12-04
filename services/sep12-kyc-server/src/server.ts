@@ -1,4 +1,6 @@
 import { Keypair, StrKey } from "@stellar/stellar-sdk";
+import { resolve } from "node:path";
+
 import express, { type NextFunction, type Request, type Response } from "express";
 import multer from "multer";
 
@@ -260,6 +262,20 @@ export function createApp({ config, store, registry }: Deps) {
     if (!c?.evidence) throw new HttpError(404, "No evidence for this customer");
     res.json({ record: c.evidence, attestations: c.attestations });
   });
+
+  // ---- Web app (optional) ----
+
+  if (config.webDir) {
+    const root = resolve(config.webDir);
+    // Assets have hashed names; index.html must be fetched again on every visit.
+    const fresh = { "Cache-Control": "no-cache" };
+    app.use(
+      express.static(root, {
+        setHeaders: (res, path) => path.endsWith(".html") && res.set(fresh),
+      }),
+    );
+    app.get("/{*path}", (_req, res) => res.sendFile("index.html", { root, headers: fresh }));
+  }
 
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     if (err instanceof HttpError) {

@@ -1,0 +1,344 @@
+import { useCallback, useEffect, useState } from "react";
+
+import { decide, fileUrl, listCustomers, revoke, type OfficerCustomer } from "../lib/api";
+import { txUrl } from "../lib/config";
+import { apiMessage, COUNTRIES, dateEs, FIELD_LABELS, ID_TYPES, shortAddr } from "../lib/text";
+
+const TOKEN = "constancia.officer";
+
+const QUEUES = [
+  ["PROCESSING", "Por revisar"],
+  ["ACCEPTED", "Aprobados"],
+  ["REJECTED", "Rechazados"],
+] as const;
+
+const TYPE_NAMES: Record<string, string> = {
+  donor: "Persona, básica",
+  "donor-enhanced": "Persona, reforzada",
+  organization: "Organización, básica",
+  "organization-enhanced": "Organización, reforzada",
+};
+
+const REASONS: Record<string, string> = {
+  fraud: "Fraude o suplantación",
+  sanctions: "Aparece en una lista restrictiva",
+  docs_exp: "Documentos vencidos",
+};
+
+/** The compliance officer's desk: review each file, then accept (attest on chain) or reject. */
+export function Review() {
+  // The token in use, set only when the officer signs in; `draft` is what is being typed.
+  const [token, setToken] = useState(() => sessionStorage.getItem(TOKEN) ?? "");
+  const [draft, setDraft] = useState("");
+  const [customers, setCustomers] = useState<OfficerCustomer[]>();
+  const [queue, setQueue] = useState<string>("PROCESSING");
+  const [selected, setSelected] = useState<string>();
+  const [error, setError] = useState<string>();
+
+  const load = useCallback(async () => {
+    if (!token) return;
+    try {
+      const list = await listCustomers(token);
+      setCustomers(list.sort((a, b) => b.updated_at.localeCompare(a.updated_at)));
+      setError(undefined);
+    } catch (e) {
+      setError(apiMessage((e as Error).message));
+      if (/token/i.test((e as Error).message)) {
+        sessionStorage.removeItem(TOKEN);
+        setToken("");
+        setCustomers(undefined);
+      }
+    }
+  }, [token]);
+
+  useEffect(() => {
+    void load();
+    const t = setInterval(() => void load(), 5000);
+    return () => clearInterval(t);
+  }, [load]);
+
+  if (!customers) {
+    return (
+      <div className="page page--review">
+        <header className="pagehead">
+          <h1>Revisión de cumplimiento</h1>
+          <p>Aquí el oficial del verificador revisa cada expediente y decide. Al aprobar, la constancia queda en Stellar.</p>
+        </header>
+        <form
+          className="panel signin"
+          onSubmit={(e) => {
+            e.preventDefault();
+            sessionStorage.setItem(TOKEN, draft);
+            setToken(draft);
+          }}
+        >
+          <label htmlFor="officer">Token del oficial</label>
+          <input id="officer" type="password" value={draft} onChange={(e) => setDraft(e.target.value)} autoComplete="off" />
+          <p className="field__hint">
+            En la demo es <span className="hash">demo-oficial</span> (lo define <span className="hash">scripts/demo-web.sh</span>).
+          </p>
+          {error && <p className="notice notice--bad">{error}</p>}
+          <button className="btn btn--primary" disabled={!draft}>
+            Entrar a la revisión
+          </button>
+        </form>
+      </div>
+    );
+  }
+
+  const shown = customers.filter((c) => c.status === queue);
+  const current = customers.find((c) => c.id === selected) ?? shown[0];
+
+  return (
+    <div className="page page--review">
+      <header className="pagehead">
+        <h1>Revisión de cumplimiento</h1>
+        <p>Revisa cada expediente y decide. Al aprobar, el verificador firma la constancia en Stellar.</p>
+      </header>
+      {error && <p className="notice notice--bad">{error}</p>}
+      <div className="desk">
+        <nav className="queue" aria-label="Expedientes">
+          <div className="queue__tabs" role="tablist">
+            {QUEUES.map(([s, label]) => {
+              const n = customers.filter((c) => c.status === s).length;
+              return (
+                <button
+                  key={s}
+                  role="tab"
+                  aria-selected={queue === s}
+                  className={queue === s ? "is-on" : ""}
+                  onClick={() => {
+                    setQueue(s);
+                    setSelected(undefined);
+                  }}
+                >
+                  {label} <span className="count">{n}</span>
+                </button>
+              );
+            })}
+          </div>
+          {shown.length === 0 ? (
+            <p className="queue__empty">
+              {queue === "PROCESSING"
+                ? "No hay expedientes por revisar. Cuando alguien se verifique en Donar, aparecerá aquí."
+                : "Nada en esta lista todavía."}
+            </p>
+          ) : (
+            <ul className="queue__list">
+              {shown.map((c) => (
+                <li key={c.id}>
+                  <button className={current?.id === c.id ? "is-on" : ""} onClick={() => setSelected(c.id)}>
+                    <span className="queue__name">{displayName(c)}</span>
+                    <span className="queue__meta">
+                      {TYPE_NAMES[c.type] ?? c.type}
+                      {c.warnings.length > 0 && <span className="flag">Alerta</span>}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </nav>
+        {current ? (
+          <Dossier
+            key={current.id}
+            c={current}
+            token={token}
+            onChange={async (status) => {
+              // Follow the file to its new list, so the officer sees what happened on chain.
+              setQueue(status);
+              setSelected(current.id);
+              await load();
+            }}
+          />
+        ) : (
+          <div className="dossier dossier--empty" />
+        )}
+      </div>
+    </div>
+  );
+}
+
+function displayName(c: OfficerCustomer): string {
+  const f = c.fields;
+  return f["organization.name"] ?? ([f.first_name, f.last_name].filter(Boolean).join(" ") || shortAddr(c.account));
+}
+
+function display(k: string, v: string): string {
+  if (k === "id_type") return ID_TYPES[v] ?? v;
+  if (k.endsWith("country_code")) return COUNTRIES[v] ?? v;
+  if (k === "birth_date") return new Date(`${v}T12:00:00`).toLocaleDateString("es-CO", { dateStyle: "long" });
+  return v;
+}
+
+function Dossier({
+  c,
+  token,
+  onChange,
+}: {
+  c: OfficerCustomer;
+  token: string;
+  onChange: (status: string) => Promise<void>;
+}) {
+  const [busy, setBusy] = useState<string>();
+  const [message, setMessage] = useState("");
+  const [reason, setReason] = useState("fraud");
+  const [error, setError] = useState<string>();
+  const [rejecting, setRejecting] = useState(false);
+
+  async function act(label: string, fn: () => Promise<{ status?: string }>) {
+    setBusy(label);
+    setError(undefined);
+    try {
+      const res = await fn();
+      await onChange(res.status ?? c.status);
+    } catch (e) {
+      setError(apiMessage((e as Error).message));
+    } finally {
+      setBusy(undefined);
+    }
+  }
+
+  const active = c.attestations.filter((a) => !a.revoked);
+
+  return (
+    <article className="dossier" aria-label={`Expediente de ${displayName(c)}`}>
+      <header className="dossier__head">
+        <h2>{displayName(c)}</h2>
+        <p className="muted">
+          {TYPE_NAMES[c.type] ?? c.type}. Cuenta <span className="hash">{shortAddr(c.account)}</span>. Recibido el{" "}
+          {new Date(c.created_at).toLocaleString("es-CO", { dateStyle: "medium", timeStyle: "short" })}.
+        </p>
+      </header>
+
+      {c.warnings.length > 0 && (
+        <div className="alert" role="alert">
+          <strong>Coincidencia en lista restrictiva</strong>
+          <p>
+            {c.warnings.map((w) => w.replace("Watchlist match: ", "")).join(", ")}. Verifica que no sea la misma persona
+            antes de aprobar.
+          </p>
+        </div>
+      )}
+
+      <dl className="dossier__fields">
+        {Object.entries(c.fields).map(([k, v]) => (
+          <div key={k}>
+            <dt>{FIELD_LABELS[k] ?? k}</dt>
+            <dd className={k === "stellar_treasury" ? "hash" : undefined}>{display(k, v)}</dd>
+          </div>
+        ))}
+      </dl>
+
+      {Object.keys(c.files).length > 0 && (
+        <div className="dossier__files">
+          {Object.entries(c.files).map(([k, f]) => (
+            <FilePreview key={k} token={token} id={c.id} field={k} mimetype={f.mimetype} />
+          ))}
+        </div>
+      )}
+
+      {c.attestations.length > 0 && (
+        <ul className="ledger">
+          {c.attestations.map((a) => (
+            <li key={`${a.subject}${a.kind}`}>
+              {a.revoked ? "Revocada" : "Registrada"} en Stellar: {a.kind === "Kyb" ? "KYB" : "KYC"} de{" "}
+              <span className="hash">{shortAddr(a.subject)}</span>
+              {a.subject.startsWith("C") ? " (la tesorería)" : ""}, vigente hasta {dateEs(a.expiresAt)}.{" "}
+              {a.txHash && (
+                <a href={txUrl(a.revoked?.txHash ?? a.txHash)} target="_blank" rel="noreferrer">
+                  Ver transacción
+                </a>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {error && <p className="notice notice--bad">{error}</p>}
+
+      {c.status === "PROCESSING" && !rejecting && (
+        <div className="actions">
+          <button
+            className="btn btn--primary"
+            disabled={!!busy}
+            onClick={() => void act("accept", () => decide(token, c.id, "ACCEPTED"))}
+          >
+            {busy === "accept" ? "Firmando la constancia en Stellar…" : "Aprobar y registrar en Stellar"}
+          </button>
+          <button className="btn btn--quiet" disabled={!!busy} onClick={() => setRejecting(true)}>
+            Rechazar
+          </button>
+        </div>
+      )}
+      {c.status === "PROCESSING" && rejecting && (
+        <form
+          className="actions actions--stack"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void act("reject", () => decide(token, c.id, "REJECTED", message));
+          }}
+        >
+          <label htmlFor="msg">Qué debe corregir (lo verá la persona)</label>
+          <textarea id="msg" rows={3} value={message} onChange={(e) => setMessage(e.target.value)} />
+          <div className="actions">
+            <button className="btn btn--danger" disabled={!!busy || !message.trim()}>
+              {busy === "reject" ? "Rechazando…" : "Rechazar expediente"}
+            </button>
+            <button type="button" className="btn btn--quiet" onClick={() => setRejecting(false)}>
+              Volver
+            </button>
+          </div>
+        </form>
+      )}
+      {c.status === "ACCEPTED" && active.length > 0 && (
+        <form
+          className="actions actions--stack"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void act("revoke", async () => ({ ...(await revoke(token, c.id, reason)), status: "REJECTED" }));
+          }}
+        >
+          <label htmlFor="reason">Revocar la constancia</label>
+          <select id="reason" value={reason} onChange={(e) => setReason(e.target.value)}>
+            {Object.entries(REASONS).map(([v, l]) => (
+              <option key={v} value={v}>
+                {l}
+              </option>
+            ))}
+          </select>
+          <div className="actions">
+            <button className="btn btn--danger" disabled={!!busy}>
+              {busy === "revoke" ? "Revocando en Stellar…" : "Revocar en Stellar"}
+            </button>
+          </div>
+        </form>
+      )}
+    </article>
+  );
+}
+
+function FilePreview({ token, id, field, mimetype }: { token: string; id: string; field: string; mimetype: string }) {
+  const [url, setUrl] = useState<string>();
+  useEffect(() => {
+    let u: string | undefined;
+    fileUrl(token, id, field)
+      .then((x) => setUrl((u = x)))
+      .catch(() => undefined);
+    return () => {
+      if (u) URL.revokeObjectURL(u);
+    };
+  }, [token, id, field]);
+  return (
+    <figure className="file">
+      {url && mimetype.startsWith("image/") ? (
+        <img src={url} alt={FIELD_LABELS[field] ?? field} />
+      ) : (
+        <a href={url} target="_blank" rel="noreferrer">
+          Abrir PDF
+        </a>
+      )}
+      <figcaption>{FIELD_LABELS[field] ?? field}</figcaption>
+    </figure>
+  );
+}

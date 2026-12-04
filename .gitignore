@@ -23,3 +23,7 @@ services/*/data/
 .DS_Store
 .idea/
 .vscode/
+
+# Web demo: build output and local server state (scripts/demo-web.sh)
+apps/identity-web/dist/
+.demo/

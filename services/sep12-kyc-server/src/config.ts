@@ -36,6 +36,8 @@ export interface Config {
   /** Lower-case names that screening flags for manual review (sanctions, PEP). */
   watchlist: string[];
   soroban?: SorobanConfig;
+  /** Optional folder of a built web app (apps/identity-web/dist) served at `/`. */
+  webDir?: string;
 }
 
 function required(env: NodeJS.ProcessEnv, name: string): string {
@@ -74,5 +76,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       .map((s) => s.trim().toLowerCase())
       .filter(Boolean),
     soroban,
+    webDir: env.WEB_DIR || undefined,
   };
 }
