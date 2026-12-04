@@ -27,6 +27,12 @@ All notable changes to this project are documented here. The format follows
   the verifier's current `max_level`; attestations stay on the ledger until they expire.
 - `services/sep12-kyc-server`: new data on an accepted customer revokes its attestations
   (`updated`), and a rejection revokes anything still active.
+- `services/sep12-kyc-server`: `npm run e2e:testnet` runs the server against the deployed
+  registry and treasury; with `WEB_DIR` it also serves a web app.
+- `apps/identity-web` ("Constancia"): Spanish web demo to check a foundation, get verified and
+  donate, and review files as a compliance officer. `scripts/demo-web.sh` runs it on testnet.
+- `deployments/`: `build_verified` and `build_check` record that the deployed WASM matches the
+  CI build; CI prints the WASM hashes in its summary.
 
 - `budget-treasury` 0.4.0, reference implementation of Proof of Spend (`proof-of-spend/1`):
   budget lines per project, line and funding source with an accounting code and a currency;
@@ -43,6 +49,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- `services/sep12-kyc-server`: `OFFICERS` gives each compliance officer a name and a token, and
+  the evidence names the token's owner. Replaces `ADMIN_TOKEN` and the `X-Officer` header.
+- `services/sep12-kyc-server`: accepting a foundation is all or nothing. If its treasury cannot
+  be attested, the representative's attestation is revoked (`aborted`) and the file stays in
+  review.
 - `soroban-sdk` 23.0.0 to 29.0.1, matching the protocol mainnet runs; Stellar CLI 27 in CI.
 - Architecture, events, storage and verification documents describe `budget-treasury`.
 
