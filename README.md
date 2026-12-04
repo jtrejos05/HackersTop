@@ -31,6 +31,23 @@ sabe una fundación quién le dona, y cómo sabe un donante que la fundación es
 - **Todos saben a quién se le paga.** El tesoro puede exigir además que cada proveedor que recibe
   un pago esté verificado.
 
+```
+Donante o representante de la fundación (billetera)
+  │ 1. SEP-10: firma un reto → token
+  │ 2. SEP-12: GET /customer → qué datos se piden (SEP-9)
+  │ 3. SEP-12: PUT /customer → revisiones automáticas (NIT, cédula, listas) → PROCESSING
+  ▼
+Verificador (servidor SEP-12)          los datos personales y documentos se quedan aquí
+  │ 4. Un oficial de cumplimiento revisa → ACCEPTED
+  │ 5. attest(sujeto, {KYC|KYB, nivel, hash del NIT o HMAC de la cédula, hash de la evidencia, vencimiento})
+  ▼
+identity-registry ──── identity_attested ────► billeteras, exploradores, auditores, la demo web
+  ▲
+  │ 6. is_verified(donante, KYC|KYB, nivel mínimo)
+budget-treasury.fund(...)    ── DonorNotVerified (#17) si no
+budget-treasury.propose(Pay) ── PayeeNotVerified (#19) si el proveedor no está verificado
+```
+
 | Qué construyó el equipo | Dónde |
 |---|---|
 | Registro de verificaciones: un consejo de dos firmas acredita verificadores; niveles, vencimiento, revocación y bloqueo por el consejo; sin datos personales en el ledger | [`contracts/identity-registry`](contracts/identity-registry) |
@@ -62,6 +79,25 @@ XLM, exige donantes y beneficiarios verificados). Todos los datos son de demo; e
 Los rechazos ocurren en la simulación, así que no llegan al ledger. Todo está registrado en
 [`deployments/testnet.json`](deployments/testnet.json).
 
+El mismo flujo, pasando por el servidor SEP-12 real (SEP-10, expediente SEP-12, aprobación del
+oficial) con `npm run e2e:testnet`: un donante nuevo es rechazado (`#17`), el oficial lo aprueba y
+el verificador [lo atesta](https://stellar.expert/explorer/testnet/tx/0b3b4ada21b62547e6c8012dc7587c4fef124e53002ccc992b84073b71cbf930),
+[dona](https://stellar.expert/explorer/testnet/tx/854dac134b084f8fb78ad02a6bed00cdaf446abfe86736b23aa8a50536b06982),
+el oficial [revoca](https://stellar.expert/explorer/testnet/tx/8b7edb4e6aab2110e49309cd8ec4b55629116ed52494167c324576ea92e10ef5)
+y vuelve a ser rechazado (`#17`).
+
+**El código desplegado es el de este repositorio.** El WASM que compila el CI
+([run 47245186753](https://github.com/jtrejos05/HackersTop/actions/runs/47245186753), artefacto
+`wasm`) tiene el mismo SHA-256 que el instalado en testnet: `eab054e4…7d86` (`identity-registry`)
+y `efda868e…b406` (`budget-treasury`). Para comprobarlo:
+
+```bash
+stellar contract fetch --id CBJDEHAIIJA4QC4USEY4Z7GY5WA3T3V56KH74TMHXGUHERHMU27EUVCX --network testnet -o registry.wasm
+sha256sum registry.wasm   # eab054e431cc53402c06a4301aa329893f30c508a203492313fcb11e93fb7d86
+```
+
+Cada run de CI publica los hashes en su resumen.
+
 ### La demo web
 
 [`apps/identity-web`](apps/identity-web) es la cara del producto, en español:
@@ -76,8 +112,14 @@ Los rechazos ocurren en la simulación, así que no llegan al ledger. Todo está
   rechazar o revocar.
 
 ```bash
-scripts/demo-web.sh   # http://localhost:8642, token del oficial: demo-oficial
+scripts/demo-identity.sh   # una vez: crea y acredita al verificador (Stellar CLI 27)
+scripts/demo-web.sh        # http://localhost:8642, token del oficial: demo-oficial
 ```
+
+La demo web firma constancias con la llave de un verificador acreditado, que no se publica.
+`scripts/demo-identity.sh` crea uno nuevo, despliega sus propios contratos y los anota en
+`deployments/testnet.json`, de donde los lee la app. No hagas commit de ese cambio si quieres
+conservar la evidencia de arriba.
 
 ![La constancia de la fundación de demo, sellada y leída de testnet](docs/img/constancia-web.png)
 
@@ -198,6 +240,14 @@ Published on purpose, so nobody has to discover them in the code.
 - **Binding an address to a real person happens off the ledger**, by an accredited verifier.
   The ledger records that it happened (`identity-registry`), and treasuries can require it of
   donors and payees; treasury members are not checked on chain yet.
+- **The last attestation of a subject wins.** `identity-registry` keeps one attestation per
+  subject and kind, and any accredited verifier can replace it: a second verifier can renew a
+  subject that the first one revoked for fraud, or lower its level. Only a council revocation
+  blocks the subject until `Unblock`. The council accredits few verifiers and can remove one,
+  which voids everything it attested; refusing to replace another verifier's revoked
+  attestation needs a contract change and a new deployment.
+- **One officer decides a KYC file** in the reference verifier. Spending needs two signatures;
+  a second review before attesting is not implemented.
 - **Governance is not final:** one admin approver besides the proposer can add members or
   replace the code; there is no timelock, no proposal expiry and no pause yet. Readers see every
   upgrade through `contract_upgraded`, emitted before the code changes.
