@@ -24,7 +24,12 @@ sabe una fundación quién le dona, y cómo sabe un donante que la fundación es
 
 ### Cómo probar en 5 minutos
 
-1. **Sin instalar nada:** las transacciones de la demo en testnet están en
+1. **Sin instalar nada: https://constancia.rodion.com.co**, la demo publicada, escribiendo en
+   testnet. En «Donar» crea una cuenta de prueba, llena el formulario y envíalo; en «Revisión»
+   entra como `demo-oficial` y aprueba, pulsa «Entrar como otro oficial», entra como
+   `demo-oficial-2` y aprueba: la constancia queda en Stellar. Vuelve a «Donar» y dona. Su
+   [`stellar.toml`](https://constancia.rodion.com.co/.well-known/stellar.toml) anuncia SEP-10 y
+   SEP-12. Las transacciones de la demo también están en
    [En testnet, verificable ya](#en-testnet-verificable-ya), con enlaces al explorador.
 2. **Con Node.js 20 o más, desde la terminal** (consulta pública en cadena, sin cuenta ni llaves):
    ver [Pruébalo desde la terminal](#pruébalo-desde-la-terminal).
