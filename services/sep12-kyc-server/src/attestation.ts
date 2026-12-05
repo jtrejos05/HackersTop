@@ -12,6 +12,7 @@
 import { createHash, createHmac, randomBytes } from "node:crypto";
 
 import type { Kind } from "./fields.js";
+import type { BackgroundCheck } from "./background.js";
 import type { Risk } from "./risk.js";
 import { parseNit } from "./validation.js";
 
@@ -85,6 +86,8 @@ export interface EvidenceRecord {
   risk: Risk;
   /** The data processing authorization the customer gave, and when. */
   consent: { version: string; at: string };
+  /** The background check of the person's current document, if an officer ran one. */
+  background?: BackgroundCheck;
   decision: "ACCEPTED";
   /** The officers who approved, in order; the last one's approval is `decided_at`. */
   officers: string[];

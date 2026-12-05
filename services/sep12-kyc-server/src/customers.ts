@@ -176,6 +176,7 @@ async function accept(
     screened_against: cfg.sanctions.sources.map((s) => ({ list: s.list, published: s.published })),
     risk: c.risk ?? { level: "low", reasons: [] },
     consent: c.consent!,
+    ...(c.background && c.background.document.number === c.fields.id_number ? { background: c.background } : {}),
     decision: "ACCEPTED",
     officers: approvals.map((a) => a.officer),
     decided_at: decidedAt.toISOString(),

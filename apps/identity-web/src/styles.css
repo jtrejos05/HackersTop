@@ -1361,3 +1361,51 @@ textarea:focus-visible {
     display: none;
   }
 }
+
+/* ---- Background checks ---- */
+
+.background {
+  margin: 0 0 1.25rem;
+  padding: 0.85rem 1.25rem;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+}
+.background h3 {
+  margin: 0;
+  font-size: var(--s0);
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+.background p {
+  margin: 0.4rem 0;
+  font-size: var(--s-1);
+}
+.simulated {
+  font-size: var(--s-1);
+  color: var(--ochre);
+  border: 1px dashed var(--ochre);
+  border-radius: 999px;
+  padding: 0 0.5rem;
+  font-weight: 650;
+}
+.background__results {
+  list-style: none;
+  margin: 0.6rem 0;
+  padding: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+.outcome {
+  padding-left: 0.75rem;
+  border-left: 3px solid var(--line);
+}
+.outcome--clear {
+  border-left-color: var(--green);
+}
+.outcome--records {
+  border-left-color: var(--red);
+}
+.outcome--unavailable {
+  border-left-color: var(--ochre);
+}

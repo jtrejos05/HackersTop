@@ -119,9 +119,10 @@ Cada run de CI publica los hashes en su resumen.
   revocar. Cada expediente tiene un nivel de riesgo (bajo, medio, alto): uno alto, como un PEP o
   una coincidencia en listas, solo se aprueba con verificación reforzada, sin decirle a la persona
   por qué. La cola no muestra datos personales; abrir un expediente, ver un documento y decidir
-  queda en un registro de accesos encadenado con hashes. Para antecedentes por cédula, que no
-  tienen API pública, el oficial tiene enlaces a la Procuraduría, el RNMC, la lista PEP de Función
-  Pública y la Rama Judicial.
+  queda en un registro de accesos encadenado con hashes. Los antecedentes judiciales (Policía) y
+  disciplinarios (Procuraduría) se consultan por cédula con un botón, a través de Verifik, con la
+  autorización de la persona; sin token, la demo usa resultados simulados y lo dice. Para otras
+  fuentes sin API (RNMC, lista PEP de Función Pública, Rama Judicial) el oficial tiene enlaces.
 
 ```bash
 scripts/demo-identity.sh   # una vez: crea y acredita al verificador (Stellar CLI 27)

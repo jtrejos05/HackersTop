@@ -21,6 +21,7 @@ leaves this server.
 | Officers | `GET /admin/customers/:id` | Opens a file: fields, field errors, warnings, risk, consent. Logged |
 | Officers | `GET /admin/customers/:id/access` | Who opened the file, its documents or its evidence, and every decision; `chain_intact` |
 | Officers | `GET /admin/customers/:id/files/:field` | Uploaded document. Logged |
+| Officers | `POST /admin/customers/:id/background-check` | Judicial (Policía) and disciplinary (Procuraduría) records by id number, through the configured provider. Needs the customer's authorization. Logged |
 | Officers | `POST /admin/customers/:id/decision` | `{"decision":"ACCEPTED"}` approves; the last approval needed attests on chain. `REJECTED` with a `message` |
 | Officers | `POST /admin/customers/:id/revoke` | `{"reason":"fraud"}` revokes on chain |
 | Officers | `GET /admin/customers/:id/evidence` | The sealed record behind `evidence_hash`, for auditors |
@@ -88,13 +89,22 @@ What a Colombian onboarding asks for under SARLAFT, on top of the checks above.
   never personal data. Each line carries the hash of the previous one, so a deleted or edited
   line shows: `GET /admin/customers/:id/access` returns `chain_intact: false`.
 
-**Background checks by cédula.** No Colombian authority offers a public API for them, so the
-server does not automate them; the web app links the officer to the official sources to consult
-by hand (Procuraduría, which includes criminal and fiscal disqualifications; Registro Nacional de
-Medidas Correctivas; Función Pública's PEP list; Rama Judicial by name). Police judicial records
-are left out on purpose: their terms limit the query to the data subject. Commercial providers
-(Verifik, Truora) offer these checks by API under contract; they would plug in next to the
-sanctions screening, with the customer's authorization, which `data_consent` already records.
+**Background checks by cédula** (`src/background.ts`). No Colombian authority offers a public
+API for them, and the Policía's site forbids querying anyone but oneself and has a CAPTCHA, so
+this server never queries the authorities itself. An officer runs the check
+(`POST /admin/customers/:id/background-check`) through a provider that does it under contract:
+
+- `VERIFIK_TOKEN` set: [Verifik](https://docs.verifik.co), `GET /v2/co/policia/consultar` and
+  `GET /v2/co/procuraduria/antecedentes`. A sandbox token gives simulated answers.
+- Otherwise a demo provider with made-up answers, marked as simulated in the result, the evidence
+  and the app. The cédula `1000000001` has records; any other is clear.
+- `BACKGROUND_CHECKS=off` disables checks.
+
+A check needs the customer's data processing authorization, is recorded in the access log, and
+the last one goes into the sealed evidence if it matches the current document. A source that does
+not answer is reported as such, never as clean. The officer decides; a record does not reject
+anyone by itself. For other sources (Registro Nacional de Medidas Correctivas, Función Pública's
+PEP list, Rama Judicial by name) the web app links the officer to consult them by hand.
 
 ## Run
 

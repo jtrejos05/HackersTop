@@ -38,7 +38,9 @@ ejecuta `npm run dev` (http://localhost:5173, que pasa la API al puerto 8642).
    usa el nombre "Salvatore Mancuso", que está en la Lista Clinton (OFAC SDN). Para ver la
    debida diligencia reforzada, responde «Sí» en «¿Persona expuesta políticamente?»: el
    formulario pasa a verificación reforzada y pide el documento; en la revisión el expediente
-   aparece con riesgo alto, enlaces a fuentes oficiales y el registro de quién lo abrió.
+   aparece con riesgo alto, enlaces a fuentes oficiales y el registro de quién lo abrió. Con la
+   cédula `1000000001`, «Consultar antecedentes» muestra registros en la Policía y la
+   Procuraduría; sin token de Verifik, la consulta es simulada y lo dice.
 4. De vuelta en `#/donar`, la página avanza sola y muestra tu constancia. Dona 10 XLM y abre la
    transacción en el explorador. En «Tus certificados de donación», abre el certificado: lleva
    tu nombre y cédula, la fundación verificada y la transacción, y se puede imprimir.

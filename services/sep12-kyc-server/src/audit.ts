@@ -18,6 +18,7 @@ export type AccessAction =
   | "approve"
   | "reject"
   | "revoke"
+  | "background_check"
   | "erased_by_customer";
 
 export interface AccessEntry {
