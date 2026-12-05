@@ -25,6 +25,9 @@ All notable changes to this project are documented here. The format follows
 - `identity-registry`: a council `Revoke` blocks the subject until an `Unblock` proposal
   (`BlockedByCouncil` (14), `identity_unblocked`, `is_blocked`); `is_verified` caps the level at
   the verifier's current `max_level`; attestations stay on the ledger until they expire.
+- `identity-registry`: a verifier's revocation binds the other verifiers until the revoked
+  attestation would have expired (`RevokedByAnotherVerifier` (15)); attestations record
+  `revoked_by_council`, and the council can take a case over with `Revoke` and `Unblock`.
 - `services/sep12-kyc-server`: new data on an accepted customer revokes its attestations
   (`updated`), and a rejection revokes anything still active.
 - `services/sep12-kyc-server`: `npm run e2e:testnet` runs the server against the deployed

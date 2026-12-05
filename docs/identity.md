@@ -86,6 +86,7 @@ Only addresses, hashes, levels and timestamps. Never a name, an id number or a d
 | `subject_ref` | `BytesN<32>` | See below |
 | `evidence_hash` | `BytesN<32>` | SHA-256 of the canonical JSON of the verifier's review record (fields, document hashes, warnings, officer, date and a random salt). The verifier shows the record to auditors, who recompute the hash |
 | `issued_at`, `expires_at`, `revoked_at` | `u64` | Ledger timestamps. At most two years of validity (`MAX_VALIDITY_SECS`) |
+| `revoked_by_council` | `bool` | The council revoked it (`Revoke` proposal), not its verifier |
 
 **`subject_ref` for an organisation** is public on purpose:
 
@@ -150,6 +151,10 @@ name followed by the fields marked as topics; data is a map of the other fields.
 4. Only the issuing verifier, or the council by proposal, revokes an attestation. A council
    revocation also blocks the subject for that kind: no verifier attests it again until the
    council approves an `Unblock` (`BlockedByCouncil`).
+   A verifier's revocation binds the other verifiers: until the revoked attestation would have
+   expired, only the verifier that revoked it attests the subject again
+   (`RevokedByAnotherVerifier`). The council can take the case over with `Revoke` and then
+   `Unblock`, which lets any accredited verifier attest it.
 5. An attestation stays on the ledger until it expires, as far as the network's maximum TTL
    allows, and every `is_verified` that answers yes extends it again.
 6. Every change to the council or the verifiers is proposed by one admin and approved by
@@ -188,3 +193,5 @@ name followed by the fields marked as topics; data is a map of the other fields.
 ## Changelog
 
 - **Draft 1 (2026-12-03):** first version.
+- **Draft 2 (2026-12-05):** a verifier can no longer replace another verifier's revoked
+  attestation (`revoked_by_council`, `RevokedByAnotherVerifier`).

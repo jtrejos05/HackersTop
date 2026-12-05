@@ -240,12 +240,12 @@ Published on purpose, so nobody has to discover them in the code.
 - **Binding an address to a real person happens off the ledger**, by an accredited verifier.
   The ledger records that it happened (`identity-registry`), and treasuries can require it of
   donors and payees; treasury members are not checked on chain yet.
-- **The last attestation of a subject wins.** `identity-registry` keeps one attestation per
-  subject and kind, and any accredited verifier can replace it: a second verifier can renew a
-  subject that the first one revoked for fraud, or lower its level. Only a council revocation
-  blocks the subject until `Unblock`. The council accredits few verifiers and can remove one,
-  which voids everything it attested; refusing to replace another verifier's revoked
-  attestation needs a contract change and a new deployment.
+- **One attestation per subject and kind.** `identity-registry` keeps the latest one. A
+  revoked attestation binds every other verifier until it would have expired: a second verifier
+  cannot clear a donor that the first one revoked for fraud (`RevokedByAnotherVerifier`). While
+  the attestation is valid, though, another accredited verifier can replace it, for example with
+  a lower level. The council accredits few verifiers and can remove one, which voids everything
+  it attested.
 - **One officer decides a KYC file** in the reference verifier. Spending needs two signatures;
   a second review before attesting is not implemented.
 - **Governance is not final:** one admin approver besides the proposer can add members or
