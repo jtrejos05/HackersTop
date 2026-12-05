@@ -76,6 +76,10 @@ export function apiMessage(message: string): string {
     return "Tu cuenta no administra esa tesorería, así que no podemos verificarla a tu nombre. Quita ese campo o usa la cuenta de un administrador.";
   }
   if (/not PROCESSING/.test(message)) return "Ese expediente ya fue decidido.";
+  if (/different officer/.test(message)) {
+    return "Ya aprobaste este expediente. La segunda aprobación tiene que darla otro oficial.";
+  }
+  if (/in progress/.test(message)) return "Otro oficial está decidiendo este expediente en este momento.";
   if (/Officer token/.test(message)) return "Ese token de oficial no es válido.";
   return message;
 }

@@ -1106,6 +1106,24 @@ textarea:focus-visible {
   gap: 0.4rem;
 }
 
+.approvals {
+  margin: 0 0 1.25rem;
+  padding: 0.85rem 1.25rem;
+  border: 1px dashed var(--line);
+  border-radius: var(--r-sm);
+}
+.approvals p {
+  margin: 0;
+}
+.approvals p + p {
+  margin-top: 0.35rem;
+}
+
+.pagehead .whoami {
+  font-size: var(--s0);
+  margin-top: 0.75rem;
+}
+
 .actions {
   display: flex;
   gap: 0.75rem;

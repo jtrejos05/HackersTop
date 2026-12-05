@@ -67,7 +67,8 @@ export function canonicalJson(value: unknown): string {
 }
 
 export interface EvidenceRecord {
-  version: 1;
+  /** 2 since the record names every approving officer. */
+  version: 2;
   customer_id: string;
   account: string;
   type: string;
@@ -78,7 +79,8 @@ export interface EvidenceRecord {
   files: Record<string, string>;
   warnings: string[];
   decision: "ACCEPTED";
-  officer: string;
+  /** The officers who approved, in order; the last one's approval is `decided_at`. */
+  officers: string[];
   decided_at: string;
   /** Random, so the hash cannot be confirmed by guessing the fields. */
   salt: string;

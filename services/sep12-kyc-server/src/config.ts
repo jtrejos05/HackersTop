@@ -29,6 +29,11 @@ export interface Config {
    */
   officers: Officer[];
   /**
+   * How many different officers must approve a file before it is attested.
+   * Two by default (four eyes); a rejection or a revocation needs only one.
+   */
+  approvals: number;
+  /**
    * Key of the HMAC that turns a person's id number into `subject_ref`. Only
    * this verifier can link the hash back to the person (cédulas are short
    * enough to brute-force a plain hash).
@@ -82,6 +87,12 @@ function required(env: NodeJS.ProcessEnv, name: string): string {
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const homeDomain = env.HOME_DOMAIN ?? "localhost:8000";
+  const officers = parseOfficers(required(env, "OFFICERS"));
+  const approvals = Number(env.APPROVALS ?? 2);
+  if (!Number.isInteger(approvals) || approvals < 1) throw new Error("APPROVALS must be 1 or more");
+  if (approvals > officers.length) {
+    throw new Error(`APPROVALS=${approvals} needs at least ${approvals} officers in OFFICERS`);
+  }
   const signingSecret = required(env, "SIGNING_SECRET");
   Keypair.fromSecret(signingSecret); // fail fast on a malformed key
   const soroban =
@@ -101,7 +112,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     signingSecret,
     jwtSecret: required(env, "JWT_SECRET"),
     jwtTtlSecs: Number(env.JWT_TTL_SECS ?? 3600),
-    officers: parseOfficers(required(env, "OFFICERS")),
+    officers,
+    approvals,
     subjectKey: required(env, "SUBJECT_HMAC_KEY"),
     validityDays: Number(env.ATTESTATION_VALIDITY_DAYS ?? 365),
     dataDir: env.DATA_DIR ?? "data",

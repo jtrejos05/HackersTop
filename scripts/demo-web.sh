@@ -8,8 +8,9 @@
 # * Needs the verifier that scripts/demo-identity.sh accredited
 #   (<prefix>-verifier in the Stellar CLI keystore, default prefix "ll").
 #   Its key is read at run time and never written to disk.
-# * The officer's token is "demo-oficial". The watchlist flags "Pablo Escobar"
-#   and "Salvatore Mancuso", to show the screening.
+# * Two compliance officers must approve each file: Ana Gómez (token
+#   "demo-oficial") and Luis Pérez ("demo-oficial-2"). The watchlist flags
+#   "Pablo Escobar" and "Salvatore Mancuso", to show the screening.
 # * Server secrets and customer files live in .demo/ (ignored by git).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -42,7 +43,7 @@ set +a
 
 port=${DEMO_PORT:-8642}
 export PORT=$port HOME_DOMAIN=localhost:$port PUBLIC_URL=http://localhost:$port
-export OFFICERS="Oficial de demo:demo-oficial"
+export OFFICERS="Ana Gómez:demo-oficial,Luis Pérez:demo-oficial-2"
 export WATCHLIST="pablo escobar,salvatore mancuso"
 export DATA_DIR="$PWD/.demo/data"
 export WEB_DIR="$PWD/apps/identity-web/dist"
@@ -51,6 +52,6 @@ export IDENTITY_REGISTRY_ID
 IDENTITY_REGISTRY_ID=$(node -p 'require("./deployments/testnet.json").contracts["identity-registry"].contract_id')
 export VERIFIER_SECRET="$secret"
 
-echo "Demo on http://localhost:$port  (officer token: demo-oficial)"
+echo "Demo on http://localhost:$port  (officer tokens: demo-oficial, demo-oficial-2)"
 cd services/sep12-kyc-server
 exec npm start --silent

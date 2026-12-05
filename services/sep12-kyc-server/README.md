@@ -2,7 +2,7 @@
 
 Reference KYC/KYB server for Truway, specified in [Identity](../../docs/identity.md). Donors
 verify who they are (KYC) and foundations verify that they exist (KYB) over the Stellar
-standards wallets already speak; once a compliance officer accepts a file, the server attests
+standards wallets already speak; once two compliance officers approve a file, the server attests
 the result in [`identity-registry`](../../contracts/identity-registry). Personal data never
 leaves this server.
 
@@ -15,17 +15,24 @@ leaves this server.
 | SEP-12 | `PUT /customer/callback` | Status changes are POSTed to an https URL, signed with `SIGNING_KEY` |
 | SEP-12 | `DELETE /customer/:account` | Erases the data and revokes the attestations (`erased`) |
 | Public | `GET /identity/:address` | Whether an account or treasury is verified on chain (`kyc`, `kyb`) |
-| Officers | `GET /admin/customers?status=PROCESSING` | Review queue, with field errors and watchlist warnings |
+| Officers | `GET /admin/me` | The signed-in officer's name and how many approvals a file needs |
+| Officers | `GET /admin/customers?status=PROCESSING` | Review queue, with field errors, watchlist warnings and approvals so far |
 | Officers | `GET /admin/customers/:id/files/:field` | Uploaded document |
-| Officers | `POST /admin/customers/:id/decision` | `{"decision":"ACCEPTED"}` attests on chain; `REJECTED` with a `message` |
+| Officers | `POST /admin/customers/:id/decision` | `{"decision":"ACCEPTED"}` approves; the last approval needed attests on chain. `REJECTED` with a `message` |
 | Officers | `POST /admin/customers/:id/revoke` | `{"reason":"fraud"}` revokes on chain |
 | Officers | `GET /admin/customers/:id/evidence` | The sealed record behind `evidence_hash`, for auditors |
 
 Each officer has a token of its own (`OFFICERS="Ana Gómez:<token>,Luis Pérez:<token>"`) and sends
-it as `Authorization: Bearer <token>`. The name in the sealed evidence is the token's owner, so
-nobody can decide in someone else's name. If an acceptance writes the representative's
-attestation but the treasury's fails, the first one is revoked (`aborted`) and the file stays in
-review.
+it as `Authorization: Bearer <token>`. The names in the sealed evidence are the tokens' owners, so
+nobody can decide in someone else's name.
+
+**Four eyes.** A file is attested only when `APPROVALS` different officers (two by default) have
+approved it, the same rule Truway applies to spending. The first approval writes nothing on
+chain; an officer cannot approve twice; new data from the customer drops the approvals given to
+the old data. One officer is enough to reject or revoke, since stopping is always safe. The
+sealed record (`version: 2`) lists every approving officer in order. If an acceptance writes the
+representative's attestation but the treasury's fails, the first one is revoked (`aborted`), the
+last approval is dropped and the file stays in review.
 
 ## Checks
 
@@ -69,7 +76,7 @@ curl -s -X PUT localhost:8000/customer -H "Authorization: Bearer $TOKEN" \
 # 3. Review
 curl -s localhost:8000/admin/customers?status=PROCESSING -H "Authorization: Bearer $OFFICER_TOKEN"
 curl -s -X POST localhost:8000/admin/customers/<id>/decision -H "Authorization: Bearer $OFFICER_TOKEN" \
-  -H 'content-type: application/json' -d '{"decision":"ACCEPTED"}'
+  -H 'content-type: application/json' -d '{"decision":"ACCEPTED"}'   # still PROCESSING: a second officer must approve
 ```
 
 ## Limits
@@ -81,14 +88,12 @@ curl -s -X POST localhost:8000/admin/customers/<id>/decision -H "Authorization: 
 - Storage is a JSON file and a folder: fine for a reference server, not for production, which
   needs encryption at rest and access logs.
 - SEP-12 `PUT /customer/verification` (confirmation codes) is not implemented.
-- One officer decides a file. Truway asks two signatures to spend; a second review before
-  attesting (four eyes) would follow the same rule and is not implemented.
 
 ## End to end on testnet
 
 `npm run e2e:testnet` runs this server against the deployed `identity-registry` and the demo
 treasury (`deployments/testnet.json`): a new donor is refused by the treasury, signs in with
-SEP-10, sends its KYC file with SEP-12, is accepted by an officer and attested on chain, funds
+SEP-10, sends its KYC file with SEP-12, is approved by two officers and attested on chain, funds
 the treasury, and is refused again once the officer revokes it. It needs the key of an
 accredited verifier, read at run time and never stored:
 

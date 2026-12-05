@@ -14,7 +14,7 @@ personal data stays with the verifier.
 | Role | Can | Cannot |
 |---|---|---|
 | Admin (council) | Propose and approve, with a second admin: accredit or remove verifiers, add or remove admins, revoke any attestation, upgrade | Attest; approve their own proposal |
-| Verifier | Attest subjects within its accreditation; revoke its own attestations | Attest its own address; revoke another verifier's attestations |
+| Verifier | Attest subjects within its accreditation; revoke its own attestations | Attest its own address; revoke another verifier's attestations; replace another verifier's revoked attestation before it would have expired |
 | Anyone | Read every attestation and its status | Change anything |
 
 ## Interface
@@ -46,6 +46,7 @@ personal data stays with the verifier.
 | A verifier never attests itself | `SelfAttestation` (12) |
 | An accreditation allows KYC, KYB or both | `InvalidAccreditation` (13) |
 | A subject the council revoked is attested again only after the council unblocks it | `BlockedByCouncil` (14) |
+| A verifier's revocation binds the other verifiers until the revoked attestation would have expired; only its own verifier, or the council with `Revoke` and then `Unblock`, attests the subject again before that | `RevokedByAnotherVerifier` (15) |
 
 Error codes are part of the interface and are never renumbered.
 

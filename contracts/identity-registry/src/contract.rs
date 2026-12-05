@@ -94,6 +94,16 @@ fn check_revoke(env: &Env, key: &AttestationKey) -> Result<Attestation, Error> {
     Ok(a)
 }
 
+/// The council revokes an active attestation, or takes over one its verifier
+/// already revoked; never one it revoked itself.
+fn check_council_revoke(env: &Env, key: &AttestationKey) -> Result<Attestation, Error> {
+    let a = storage::attestation(env, key).ok_or(Error::NotFound)?;
+    if a.revoked_by_council {
+        return Err(Error::InvalidState);
+    }
+    Ok(a)
+}
+
 /// Checks that `action` can be executed against the current state.
 fn validate(env: &Env, action: &Action) -> Result<(), Error> {
     match action {
@@ -104,7 +114,7 @@ fn validate(env: &Env, action: &Action) -> Result<(), Error> {
             .ok_or(Error::NotFound),
         Action::AddAdmin(a) => admins_with(env, a).map(|_| ()),
         Action::RemoveAdmin(a) => admins_without(env, a).map(|_| ()),
-        Action::Revoke(k) => check_revoke(env, k).map(|_| ()),
+        Action::Revoke(k) => check_council_revoke(env, k).map(|_| ()),
         Action::Unblock(k) => {
             if storage::is_blocked(env, k) {
                 Ok(())
@@ -152,6 +162,22 @@ fn revoke_now(env: &Env, key: &AttestationKey, by: &Address, reason: Symbol) -> 
     let mut a = check_revoke(env, key)?;
     a.revoked_at = env.ledger().timestamp().max(1);
     storage::set_attestation(env, key, &a);
+    publish_revoked(env, key, by, reason);
+    Ok(())
+}
+
+fn council_revoke_now(env: &Env, key: &AttestationKey, by: &Address) -> Result<(), Error> {
+    let mut a = check_council_revoke(env, key)?;
+    if a.revoked_at == 0 {
+        a.revoked_at = env.ledger().timestamp().max(1);
+    }
+    a.revoked_by_council = true;
+    storage::set_attestation(env, key, &a);
+    publish_revoked(env, key, by, symbol_short!("council"));
+    Ok(())
+}
+
+fn publish_revoked(env: &Env, key: &AttestationKey, by: &Address, reason: Symbol) {
     IdentityRevoked {
         subject: key.subject.clone(),
         kind: key.kind,
@@ -159,7 +185,6 @@ fn revoke_now(env: &Env, key: &AttestationKey, by: &Address, reason: Symbol) -> 
         reason,
     }
     .publish(env);
-    Ok(())
 }
 
 #[contractimpl]
@@ -189,7 +214,10 @@ impl IdentityRegistry {
     /// Records that `verifier` accepted `subject` after its SEP-12 review.
     /// Replaces any earlier attestation of the same kind (renewal or a new
     /// level). Only an accredited verifier may attest, within its kinds and
-    /// level, and never its own address.
+    /// level, and never its own address. An attestation its verifier revoked
+    /// can only be replaced by that verifier until it would have expired
+    /// (`RevokedByAnotherVerifier`), and one the council revoked not at all
+    /// until the council unblocks the subject (`BlockedByCouncil`).
     pub fn attest(
         env: Env,
         verifier: Address,
@@ -216,11 +244,23 @@ impl IdentityRegistry {
         if storage::is_blocked(&env, &key) {
             return Err(Error::BlockedByCouncil);
         }
+        let now = env.ledger().timestamp();
+        // A verifier's revocation (fraud, sanctions) stands against the other
+        // verifiers until it would have expired; renewing an active
+        // attestation, or one the council released, stays open to anyone.
+        if let Some(prev) = storage::attestation(&env, &key) {
+            if prev.revoked_at != 0
+                && !prev.revoked_by_council
+                && prev.verifier != verifier
+                && now < prev.expires_at
+            {
+                return Err(Error::RevokedByAnotherVerifier);
+            }
+        }
         let zero = [0u8; 32];
         if claim.subject_ref.to_array() == zero || claim.evidence_hash.to_array() == zero {
             return Err(Error::EvidenceRequired);
         }
-        let now = env.ledger().timestamp();
         if claim.expires_at <= now || claim.expires_at - now > MAX_VALIDITY_SECS {
             return Err(Error::InvalidExpiry);
         }
@@ -236,6 +276,7 @@ impl IdentityRegistry {
                 issued_at: now,
                 expires_at: claim.expires_at,
                 revoked_at: 0,
+                revoked_by_council: false,
             },
         );
         ttl::extend_instance(&env);
@@ -390,7 +431,7 @@ impl IdentityRegistry {
                 AdminRemoved { admin: a.clone() }.publish(env);
             }
             Action::Revoke(k) => {
-                revoke_now(env, k, approver, symbol_short!("council"))?;
+                council_revoke_now(env, k, approver)?;
                 storage::set_blocked(env, k, true);
             }
             Action::Unblock(k) => {

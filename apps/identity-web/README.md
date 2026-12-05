@@ -19,7 +19,7 @@ Desde la raíz del repositorio, después de `scripts/demo-identity.sh`, que acre
 `ll-verifier`:
 
 ```bash
-scripts/demo-web.sh   # http://localhost:8642, token del oficial: demo-oficial
+scripts/demo-web.sh   # http://localhost:8642, oficiales: demo-oficial y demo-oficial-2
 ```
 
 El script compila la app y la sirve desde el verificador, que escribe las constancias en
@@ -31,8 +31,11 @@ ejecuta `npm run dev` (http://localhost:5173, que pasa la API al puerto 8642).
 1. En `#/`, la constancia de la Fundación Comedor La Esperanza aparece sellada. Escribe su NIT,
    `900123456-8`, y compáralo con la cadena.
 2. En `#/donar`, crea la cuenta e intenta donar 1 XLM: el contrato lo rechaza.
-3. Llena el formulario con datos de ejemplo y envíalo. Abre `#/revision` en otra pestaña y
-   aprueba el expediente. Para ver la alerta de lista restrictiva, usa el nombre "Pablo Escobar".
+3. Llena el formulario con datos de ejemplo y envíalo. Abre `#/revision` en otra pestaña, entra
+   como Ana Gómez (`demo-oficial`) y aprueba: el expediente sigue en revisión, porque necesita
+   dos oficiales. Pulsa «Entrar como otro oficial», entra como Luis Pérez (`demo-oficial-2`) y
+   aprueba: ahora sí se firma la constancia en Stellar. Para ver la alerta de lista restrictiva,
+   usa el nombre "Pablo Escobar".
 4. De vuelta en `#/donar`, la página avanza sola y muestra tu constancia. Dona 10 XLM y abre la
    transacción en el explorador.
 5. En `#/revision`, revoca la constancia. En `#/`, pega tu dirección: aparece revocada.

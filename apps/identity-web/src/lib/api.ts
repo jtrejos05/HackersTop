@@ -43,6 +43,8 @@ export interface OfficerCustomer {
   files: Record<string, { sha256: string; size: number; mimetype: string }>;
   field_errors: Record<string, string>;
   warnings: string[];
+  /** Officers who approved the current review; it is attested when enough have. */
+  approvals: { officer: string; at: string }[];
   attestations: Attestation[];
   created_at: string;
   updated_at: string;
@@ -110,6 +112,11 @@ export function putCustomer(
 // ---- Officer ----
 
 const officer = (token: string) => ({ Authorization: `Bearer ${token}` });
+
+/** Who owns this token, and how many different officers must approve a file. */
+export function me(token: string): Promise<{ name: string; approvals_required: number }> {
+  return call("/admin/me", { headers: officer(token) });
+}
 
 export function listCustomers(token: string): Promise<OfficerCustomer[]> {
   return call("/admin/customers", { headers: officer(token) });

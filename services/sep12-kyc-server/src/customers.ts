@@ -8,7 +8,7 @@ import { evidenceHash, newSalt, subjectRef, type EvidenceRecord } from "./attest
 import type { Config } from "./config.js";
 import { customerType, type FieldSpec } from "./fields.js";
 import type { Registry } from "./registry.js";
-import type { Customer, OnChainAttestation, Store } from "./store.js";
+import type { Approval, Customer, OnChainAttestation, Store } from "./store.js";
 import { screen, validateFields } from "./validation.js";
 
 export class HttpError extends Error {
@@ -102,11 +102,11 @@ export async function notify(c: Customer, cfg: Config): Promise<void> {
 }
 
 /**
- * An officer accepts a file in review: the evidence is sealed and the
- * subject attested on chain. A foundation's treasury is attested as well,
- * once the chain confirms the authenticated account administers it.
+ * An officer approves a file in review. Nothing goes on chain until
+ * `cfg.approvals` different officers have approved it (four eyes); the last
+ * approval accepts it.
  */
-export async function accept(
+export async function approve(
   c: Customer,
   officer: string,
   cfg: Config,
@@ -114,10 +114,36 @@ export async function accept(
   registry: Registry,
 ): Promise<void> {
   if (c.status !== "PROCESSING") throw new HttpError(409, `Customer is ${c.status}, not PROCESSING`);
+  const approvals = c.approvals ?? [];
+  if (approvals.some((a) => a.officer === officer)) {
+    throw new HttpError(409, "You already approved this file; a different officer must approve it");
+  }
+  const next = [...approvals, { officer, at: new Date().toISOString() }];
+  if (next.length < cfg.approvals) {
+    c.approvals = next;
+    store.save(c);
+    return;
+  }
+  await accept(c, next, cfg, store, registry);
+}
+
+/**
+ * The file is accepted: the evidence is sealed and the subject attested on
+ * chain. A foundation's treasury is attested as well, once the chain
+ * confirms the authenticated account administers it. If anything fails, the
+ * last approval is not kept and the file stays in review.
+ */
+async function accept(
+  c: Customer,
+  approvals: Approval[],
+  cfg: Config,
+  store: Store,
+  registry: Registry,
+): Promise<void> {
   const t = customerType(c.type)!;
-  const decidedAt = new Date();
+  const decidedAt = new Date(approvals.at(-1)!.at);
   const record: EvidenceRecord = {
-    version: 1,
+    version: 2,
     customer_id: c.id,
     account: c.memo ? `${c.account}:${c.memo}` : c.account,
     type: c.type,
@@ -127,7 +153,7 @@ export async function accept(
     files: Object.fromEntries(Object.entries(c.files).map(([k, f]) => [k, f.sha256])),
     warnings: c.warnings,
     decision: "ACCEPTED",
-    officer,
+    officers: approvals.map((a) => a.officer),
     decided_at: decidedAt.toISOString(),
     salt: newSalt(),
   };
@@ -165,7 +191,8 @@ export async function accept(
   c.status = "ACCEPTED";
   c.message = undefined;
   c.decidedAt = record.decided_at;
-  c.decidedBy = officer;
+  c.decidedBy = record.officers.join(", ");
+  c.approvals = approvals;
   c.evidence = record;
   c.attestations = attestations;
   store.save(c);
@@ -177,6 +204,7 @@ export function reject(c: Customer, officer: string, message: string, store: Sto
   c.message = message || "The verification was not approved";
   c.decidedAt = new Date().toISOString();
   c.decidedBy = officer;
+  c.approvals = [];
   store.save(c);
 }
 
