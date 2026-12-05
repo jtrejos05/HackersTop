@@ -9,6 +9,7 @@ import type { Config } from "./config.js";
 import { customerType, type FieldSpec } from "./fields.js";
 import type { Registry } from "./registry.js";
 import type { Approval, Customer, OnChainAttestation, Store } from "./store.js";
+import { describeHit } from "./sanctions.js";
 import { screen, validateFields } from "./validation.js";
 
 export class HttpError extends Error {
@@ -28,7 +29,10 @@ function provided(c: Customer, name: string): boolean {
 export function recompute(c: Customer, cfg: Config, today = new Date()): void {
   const t = customerType(c.type)!;
   c.fieldErrors = validateFields(c.fields, today);
-  c.warnings = screen(c.fields, cfg.watchlist).map((n) => `Watchlist match: ${n}`);
+  c.warnings = [
+    ...cfg.sanctions.screen(c.fields).map(describeHit),
+    ...screen(c.fields, cfg.watchlist).map((n) => `Watchlist match: ${n}`),
+  ];
   const missing = Object.entries(t.fields).filter(([k, f]) => !f.optional && !provided(c, k));
   if (missing.length > 0 || Object.keys(c.fieldErrors).length > 0) {
     c.status = "NEEDS_INFO";
@@ -152,6 +156,7 @@ async function accept(
     fields: c.fields,
     files: Object.fromEntries(Object.entries(c.files).map(([k, f]) => [k, f.sha256])),
     warnings: c.warnings,
+    screened_against: cfg.sanctions.sources.map((s) => ({ list: s.list, published: s.published })),
     decision: "ACCEPTED",
     officers: approvals.map((a) => a.officer),
     decided_at: decidedAt.toISOString(),

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 
-import { decide, fileUrl, listCustomers, me, revoke, type OfficerCustomer } from "../lib/api";
+import { decide, fileUrl, listCustomers, me, revoke, type Officer, type OfficerCustomer } from "../lib/api";
 import { txUrl } from "../lib/config";
 import { apiMessage, COUNTRIES, dateEs, FIELD_LABELS, ID_TYPES, shortAddr } from "../lib/text";
 
@@ -31,10 +31,7 @@ export function Review() {
   const [token, setToken] = useState(() => sessionStorage.getItem(TOKEN) ?? "");
   const [draft, setDraft] = useState("");
   const [customers, setCustomers] = useState<OfficerCustomer[]>();
-  const [who, setWho] = useState<{
-    name: string;
-    approvals_required: number;
-  }>();
+  const [who, setWho] = useState<Officer>();
   const [queue, setQueue] = useState<string>("PROCESSING");
   const [selected, setSelected] = useState<string>();
   const [error, setError] = useState<string>();
@@ -130,6 +127,15 @@ export function Review() {
             </button>
           </p>
         )}
+        {who && who.sanctions_lists.length > 0 && (
+          <p className="whoami muted">
+            Cada expediente se cruza con{" "}
+            {who.sanctions_lists
+              .map((s) => `${LIST_NAMES[s.list] ?? s.list}, publicada el ${dayEs(s.published)}`)
+              .join(", y con ")}
+            .
+          </p>
+        )}
       </header>
       {error && <p className="notice notice--bad">{error}</p>}
       <div className="desk">
@@ -195,6 +201,28 @@ export function Review() {
       </div>
     </div>
   );
+}
+
+const LIST_NAMES: Record<string, string> = {
+  "OFAC SDN": "la Lista Clinton (OFAC SDN)",
+  UN: "la Lista Consolidada del Consejo de Seguridad de la ONU",
+};
+
+const BY: Record<string, string> = { cédula: "por número de cédula", NIT: "por NIT", name: "por nombre" };
+
+/** "Sanctions match: OFAC SDN 8158 «X» (SDNTK), by cédula" in the officer's words. */
+function warningEs(w: string): string {
+  const m = /^Sanctions match: (OFAC SDN|UN) (\S+) «(.+)»(?: \((.+)\))?, by (.+)$/.exec(w);
+  if (m) {
+    const [, list, ref, name, program, by] = m;
+    const where = list === "UN" ? `Lista de la ONU, referencia ${ref}` : `Lista Clinton (OFAC SDN), registro ${ref}`;
+    return `${where}: ${name}${program ? `, programa ${program}` : ""}. Coincide ${BY[by!] ?? by}.`;
+  }
+  return w.startsWith("Watchlist match: ") ? `Lista interna del verificador: ${w.slice(17)}.` : w;
+}
+
+function dayEs(iso: string): string {
+  return new Date(`${iso}T12:00:00`).toLocaleDateString("es-CO", { day: "numeric", month: "long", year: "numeric" });
 }
 
 function displayName(c: OfficerCustomer): string {
@@ -271,10 +299,12 @@ function Dossier({
       {c.warnings.length > 0 && (
         <div className="alert" role="alert">
           <strong>Coincidencia en lista restrictiva</strong>
-          <p>
-            {c.warnings.map((w) => w.replace("Watchlist match: ", "")).join(", ")}. Verifica que no sea la misma persona
-            antes de aprobar.
-          </p>
+          <ul>
+            {c.warnings.map((w) => (
+              <li key={w}>{warningEs(w)}</li>
+            ))}
+          </ul>
+          <p>Verifica que no sea la misma persona antes de aprobar.</p>
         </div>
       )}
 

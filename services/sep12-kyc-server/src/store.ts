@@ -1,8 +1,10 @@
 /**
- * Customer files, kept by the verifier and never on the ledger. A JSON file
- * and a folder of uploads are enough for a reference server; production needs
- * an encrypted database and object storage, with access logs (Ley 1581 de
- * 2012 in Colombia, GDPR elsewhere).
+ * Customer files, kept by the verifier and never on the ledger. The records
+ * and every upload are encrypted at rest with `DATA_KEY` (see vault.ts): a
+ * copy of the data folder alone reveals no personal data. A sealed file and
+ * a folder are enough for a reference server; production adds a database,
+ * object storage, key management and access logs (Ley 1581 de 2012 in
+ * Colombia, GDPR elsewhere).
  */
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
@@ -10,6 +12,7 @@ import { join } from "node:path";
 
 import { sha256Hex, type EvidenceRecord } from "./attestation.js";
 import type { Kind } from "./fields.js";
+import type { Vault } from "./vault.js";
 
 /** SEP-12 customer status. */
 export type Status = "NEEDS_INFO" | "PROCESSING" | "ACCEPTED" | "REJECTED";
@@ -65,19 +68,25 @@ export class Store {
   private readonly file: string;
   private readonly filesDir: string;
 
-  constructor(private readonly dir: string) {
-    this.file = join(dir, "customers.json");
+  constructor(
+    dir: string,
+    private readonly vault: Vault,
+  ) {
+    this.file = join(dir, "customers.sealed");
     this.filesDir = join(dir, "files");
     mkdirSync(this.filesDir, { recursive: true });
+    if (existsSync(join(dir, "customers.json"))) {
+      throw new Error(`${dir}/customers.json holds unencrypted personal data; move it away and start again`);
+    }
     if (existsSync(this.file)) {
-      const list = JSON.parse(readFileSync(this.file, "utf8")) as Customer[];
+      const list = JSON.parse(this.vault.open(readFileSync(this.file), "customers").toString("utf8")) as Customer[];
       for (const c of list) this.customers.set(c.id, c);
     }
   }
 
   private persist(): void {
     const tmp = `${this.file}.tmp`;
-    writeFileSync(tmp, JSON.stringify([...this.customers.values()], null, 2));
+    writeFileSync(tmp, this.vault.seal(Buffer.from(JSON.stringify([...this.customers.values()])), "customers"));
     renameSync(tmp, this.file);
   }
 
@@ -138,11 +147,14 @@ export class Store {
 
   saveFile(data: Buffer, mimetype: string): FileRef {
     const sha256 = sha256Hex(data);
-    writeFileSync(join(this.filesDir, sha256), data);
+    writeFileSync(join(this.filesDir, sha256), this.vault.seal(data, `file:${sha256}`));
     return { sha256, size: data.length, mimetype };
   }
 
-  filePath(ref: FileRef): string {
-    return join(this.filesDir, ref.sha256);
+  /** The decrypted upload; throws if it was altered on disk. */
+  readFile(ref: FileRef): Buffer {
+    const data = this.vault.open(readFileSync(join(this.filesDir, ref.sha256)), `file:${ref.sha256}`);
+    if (sha256Hex(data) !== ref.sha256) throw new Error(`File ${ref.sha256} does not match its hash`);
+    return data;
   }
 }

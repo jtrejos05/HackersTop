@@ -25,6 +25,11 @@ All notable changes to this project are documented here. The format follows
 - `identity-registry`: a council `Revoke` blocks the subject until an `Unblock` proposal
   (`BlockedByCouncil` (14), `identity_unblocked`, `is_blocked`); `is_verified` caps the level at
   the verifier's current `max_level`; attestations stay on the ledger until they expire.
+- `services/sep12-kyc-server`: screening against OFAC SDN and the UN consolidated list, from a
+  dated snapshot (`sanctions/`, `npm run sanctions:update`), by name and by Colombian cédula or
+  NIT; the evidence record names the lists and their dates (`screened_against`).
+- `services/sep12-kyc-server`: customer records and uploads are encrypted at rest with
+  AES-256-GCM under `DATA_KEY` (new, required); tampered or foreign data is refused.
 - `services/sep12-kyc-server`: four eyes. A file is attested only after `APPROVALS` (default 2)
   different officers approve it; new data drops earlier approvals; the evidence record (version
   2) lists the approving officers; `GET /admin/me`. The web app shows the approvals and lets a

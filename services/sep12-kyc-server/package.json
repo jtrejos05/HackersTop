@@ -13,7 +13,8 @@
     "dev": "tsx watch src/index.ts",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test test/*.test.ts",
-    "e2e:testnet": "tsx scripts/e2e-testnet.ts"
+    "e2e:testnet": "tsx scripts/e2e-testnet.ts",
+    "sanctions:update": "tsx scripts/update-sanctions.ts"
   },
   "dependencies": {
     "@stellar/stellar-sdk": "^17.5.0",

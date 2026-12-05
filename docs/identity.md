@@ -184,7 +184,7 @@ name followed by the fields marked as topics; data is a map of the other fields.
 ## 8. Privacy
 
 - The ledger holds no personal data; the verifier holds it, under Ley 1581 de 2012 in Colombia
-  (or GDPR), and erases it on `DELETE /customer`.
+  (or GDPR), encrypted at rest (AES-256-GCM), and erases it on `DELETE /customer`.
 - An attestation reveals that an address was verified by a given verifier at a given level.
   Donors who need more privacy can donate through a treasury without a policy.
 - `GET /customer` never echoes submitted values, only which fields were received and their

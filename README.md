@@ -108,7 +108,9 @@ Cada run de CI publica los hashes en su resumen.
   SEP-12. Si intenta donar antes de verificarse, ve el rechazo del contrato. Cuando lo aprueban,
   dona y recibe el enlace de su transacción.
 - **Revisión.** Los oficiales de cumplimiento ven la cola de expedientes y las alertas de listas
-  restrictivas. Cada expediente necesita la aprobación de dos oficiales distintos (cuatro ojos);
+  restrictivas: cada expediente se cruza con la Lista Clinton (OFAC SDN) y la lista consolidada de
+  la ONU (18,726 registros, por nombre y por cédula o NIT colombianos; prueba con
+  "Salvatore Mancuso"). Los datos de cada expediente se guardan cifrados (AES-256-GCM). Cada expediente necesita la aprobación de dos oficiales distintos (cuatro ojos);
   con la segunda, el verificador firma la constancia en testnet. Uno solo basta para rechazar o
   revocar.
 

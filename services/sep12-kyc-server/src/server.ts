@@ -228,7 +228,11 @@ export function createApp({ config, store, registry }: Deps) {
 
   /** Who this token belongs to, and how many officers must approve a file. */
   app.get("/admin/me", officer, (_req, res) => {
-    res.json({ name: res.locals.officer, approvals_required: config.approvals });
+    res.json({
+      name: res.locals.officer,
+      approvals_required: config.approvals,
+      sanctions_lists: config.sanctions.sources.map(({ list, published, entries }) => ({ list, published, entries })),
+    });
   });
 
   // One decision per file at a time: two approvals racing could attest twice.
@@ -248,7 +252,7 @@ export function createApp({ config, store, registry }: Deps) {
     const c = store.get(String(req.params.id));
     const f = c?.files[String(req.params.field)];
     if (!f) throw new HttpError(404, "File not found");
-    res.type(f.mimetype).sendFile(store.filePath(f), { root: process.cwd() });
+    res.type(f.mimetype).set("Cache-Control", "no-store").send(store.readFile(f));
   });
 
   app.post("/admin/customers/:id/decision", officer, oneAtATime, async (req, res) => {

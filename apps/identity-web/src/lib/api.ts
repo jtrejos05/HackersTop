@@ -114,7 +114,14 @@ export function putCustomer(
 const officer = (token: string) => ({ Authorization: `Bearer ${token}` });
 
 /** Who owns this token, and how many different officers must approve a file. */
-export function me(token: string): Promise<{ name: string; approvals_required: number }> {
+export interface Officer {
+  name: string;
+  approvals_required: number;
+  /** The sanctions lists the server screens against, with their publication dates. */
+  sanctions_lists: { list: string; published: string; entries: number }[];
+}
+
+export function me(token: string): Promise<Officer> {
   return call("/admin/me", { headers: officer(token) });
 }
 

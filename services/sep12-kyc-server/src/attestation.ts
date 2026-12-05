@@ -78,6 +78,8 @@ export interface EvidenceRecord {
   /** Field name to the SHA-256 of the uploaded file. */
   files: Record<string, string>;
   warnings: string[];
+  /** The sanctions lists, and their publication dates, that the file was screened against. */
+  screened_against: { list: string; published: string }[];
   decision: "ACCEPTED";
   /** The officers who approved, in order; the last one's approval is `decided_at`. */
   officers: string[];

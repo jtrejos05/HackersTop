@@ -1,6 +1,9 @@
 import { Keypair, Networks } from "@stellar/stellar-sdk";
 import { createHash } from "node:crypto";
 
+import { BUNDLED_SNAPSHOT, SanctionsList } from "./sanctions.js";
+import { parseDataKey } from "./vault.js";
+
 /** Where attestations go: a deployed identity-registry, or nowhere (dry run). */
 export interface SorobanConfig {
   rpcUrl: string;
@@ -42,8 +45,12 @@ export interface Config {
   /** How long an attestation lasts before the subject must be verified again. */
   validityDays: number;
   dataDir: string;
-  /** Lower-case names that screening flags for manual review (sanctions, PEP). */
+  /** AES-256 key that encrypts customer records and uploads at rest. */
+  dataKey: Buffer;
+  /** Extra names that screening flags for manual review, e.g. an internal PEP list. */
   watchlist: string[];
+  /** OFAC SDN and UN consolidated lists, from a dated snapshot (`SANCTIONS_FILE`). */
+  sanctions: SanctionsList;
   soroban?: SorobanConfig;
   /** Optional folder of a built web app (apps/identity-web/dist) served at `/`. */
   webDir?: string;
@@ -117,10 +124,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     subjectKey: required(env, "SUBJECT_HMAC_KEY"),
     validityDays: Number(env.ATTESTATION_VALIDITY_DAYS ?? 365),
     dataDir: env.DATA_DIR ?? "data",
+    dataKey: parseDataKey(required(env, "DATA_KEY")),
     watchlist: (env.WATCHLIST ?? "")
       .split(",")
       .map((s) => s.trim().toLowerCase())
       .filter(Boolean),
+    sanctions: SanctionsList.load(env.SANCTIONS_FILE || BUNDLED_SNAPSHOT),
     soroban,
     webDir: env.WEB_DIR || undefined,
   };
