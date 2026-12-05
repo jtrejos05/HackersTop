@@ -50,6 +50,9 @@ export function App() {
           ))}
         </nav>
       </header>
+      <p className="demobar">
+        Esto es una demo: usa datos de prueba, no tu cédula ni documentos reales. Cualquiera puede entrar como oficial.
+      </p>
       <main id="main">
         {route === "#/" && <Check />}
         {route === "#/donar" && <Donate />}

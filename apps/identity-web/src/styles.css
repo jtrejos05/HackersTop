@@ -285,6 +285,17 @@ textarea:focus-visible {
   border-color: var(--red);
 }
 
+/* ---- Demo banner ---- */
+
+.demobar {
+  margin: 0;
+  padding: 0.5rem 1rem;
+  text-align: center;
+  background: #fff4d6;
+  color: #5c4300;
+  border-bottom: 1px solid #e8d49a;
+}
+
 /* ---- Notices ---- */
 
 .notice {
