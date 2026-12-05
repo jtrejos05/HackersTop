@@ -11,7 +11,8 @@
 # * Two compliance officers must approve each file: Ana Gómez (token
 #   "demo-oficial") and Luis Pérez ("demo-oficial-2"). The watchlist flags
 #   "Pablo Escobar" and "Salvatore Mancuso", to show the screening.
-# * Server secrets and customer files live in .demo/ (ignored by git).
+# * Server secrets and customer files live in .demo/ (ignored by git); the files
+#   are encrypted with the DATA_KEY kept in .demo/secrets.env.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -36,6 +37,9 @@ if [ ! -f .demo/secrets.env ]; then
     console.log(`SIGNING_SECRET=${Keypair.random().secret()}\nJWT_SECRET=${r()}\nSUBJECT_HMAC_KEY=${r()}`);
   ') > .demo/secrets.env
 fi
+# Customer files are encrypted at rest with DATA_KEY (added to older secrets files too).
+grep -q '^DATA_KEY=' .demo/secrets.env ||
+  node -e 'console.log(`DATA_KEY=${require("crypto").randomBytes(32).toString("hex")}`)' >> .demo/secrets.env
 set -a
 # shellcheck disable=SC1091
 . .demo/secrets.env

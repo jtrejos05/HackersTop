@@ -39,6 +39,7 @@ import { loadConfig } from "../src/config.js";
 import { SorobanRegistry } from "../src/registry.js";
 import { createApp } from "../src/server.js";
 import { Store } from "../src/store.js";
+import { Vault } from "../src/vault.js";
 
 const manifest = (await import("../../../deployments/testnet.json", { with: { type: "json" } }))
   .default as unknown as {
@@ -109,6 +110,7 @@ async function main() {
     JWT_SECRET: randomBytes(32).toString("hex"),
     OFFICERS: `e2e first:${OFFICER.slice(7)},e2e second:${SECOND_OFFICER.slice(7)}`,
     SUBJECT_HMAC_KEY: randomBytes(32).toString("hex"),
+    DATA_KEY: randomBytes(32).toString("hex"),
     HOME_DOMAIN: "kyc.e2e.test",
     DATA_DIR: mkdtempSync(join(tmpdir(), "sep12-e2e-")),
     SOROBAN_RPC_URL: RPC_URL,
@@ -116,7 +118,7 @@ async function main() {
     VERIFIER_SECRET,
   });
   const registry = new SorobanRegistry(config.soroban!, config.networkPassphrase);
-  const app = createApp({ config, store: new Store(config.dataDir), registry });
+  const app = createApp({ config, store: new Store(config.dataDir, new Vault(config.dataKey)), registry });
   const server = new rpc.Server(RPC_URL);
   console.log(`Registry ${REGISTRY}\nTreasury ${TREASURY}`);
 

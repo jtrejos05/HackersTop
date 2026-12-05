@@ -248,7 +248,7 @@ export function createApp({ config, store, registry }: Deps) {
     const c = store.get(String(req.params.id));
     const f = c?.files[String(req.params.field)];
     if (!f) throw new HttpError(404, "File not found");
-    res.type(f.mimetype).sendFile(store.filePath(f), { root: process.cwd() });
+    res.type(f.mimetype).set("Cache-Control", "no-store").send(store.readFile(f));
   });
 
   app.post("/admin/customers/:id/decision", officer, oneAtATime, async (req, res) => {

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -12,7 +12,9 @@ import { loadConfig, parseOfficers } from "../src/config.js";
 import { DryRunRegistry, type Claim } from "../src/registry.js";
 import { createApp } from "../src/server.js";
 import { Store } from "../src/store.js";
+import { Vault } from "../src/vault.js";
 
+const DATA_KEY = "11".repeat(32);
 const OFFICER = "Bearer officer-token";
 const SECOND_OFFICER = "Bearer second-officer-token";
 
@@ -22,12 +24,13 @@ function setup(treasuryAdmins: Record<string, string[]> = {}, registry = new Dry
     JWT_SECRET: "jwt-secret",
     OFFICERS: "Ana Officer:officer-token, Luis Officer:second-officer-token",
     SUBJECT_HMAC_KEY: "subject-key",
+    DATA_KEY: DATA_KEY,
     HOME_DOMAIN: "kyc.test",
     DATA_DIR: mkdtempSync(join(tmpdir(), "sep12-")),
     WATCHLIST: "pablo escobar",
   });
-  const app = createApp({ config, store: new Store(config.dataDir), registry });
-  return { app, registry };
+  const app = createApp({ config, store: new Store(config.dataDir, new Vault(config.dataKey)), registry });
+  return { app, registry, dataDir: config.dataDir };
 }
 
 type App = ReturnType<typeof setup>["app"];
@@ -406,13 +409,61 @@ test("new data drops the approvals given to the old data", async () => {
   assert.equal(registry.calls.length, 0);
 });
 
-test("APPROVALS cannot ask for more officers than there are", () => {
-  const env = {
+test("customer records and uploads are encrypted at rest", async () => {
+  const { app, dataDir } = setup();
+  const donor = Keypair.random();
+  const auth = { Authorization: `Bearer ${await login(app, donor)}` };
+  let req = request(app).put("/customer").set(auth).field("type", "donor-enhanced");
+  for (const [k, v] of Object.entries(donorFields)) req = req.field(k, v);
+  const { body } = await req
+    .attach("photo_id_front", Buffer.from("PHOTO-OF-THE-CEDULA"), "front.jpg")
+    .expect(202);
+
+  // Nothing on disk reads as personal data.
+  const sealed = readFileSync(join(dataDir, "customers.sealed"));
+  for (const secret of ["Gómez", "1020304050", "ana@example.org"]) {
+    assert.ok(!sealed.includes(secret), `${secret} must not be stored in clear`);
+  }
+  const [upload] = readdirSync(join(dataDir, "files"));
+  assert.ok(!readFileSync(join(dataDir, "files", upload!)).includes("PHOTO-OF-THE-CEDULA"));
+
+  // The officer still sees the document, decrypted.
+  const file = await request(app)
+    .get(`/admin/customers/${body.id}/files/photo_id_front`)
+    .set("Authorization", OFFICER)
+    .expect(200);
+  assert.equal(Buffer.from(file.body).toString(), "PHOTO-OF-THE-CEDULA");
+
+  // The same key reads the data back; another key cannot.
+  assert.equal(new Store(dataDir, new Vault(Buffer.from(DATA_KEY, "hex"))).get(body.id)?.fields.id_number, "1020304050");
+  assert.throws(() => new Store(dataDir, new Vault(Buffer.alloc(32, 2))), /wrong DATA_KEY or tampered/);
+
+  // A tampered record is refused rather than read.
+  const tampered = Buffer.from(sealed);
+  tampered[tampered.length - 1]! ^= 1;
+  writeFileSync(join(dataDir, "customers.sealed"), tampered);
+  assert.throws(() => new Store(dataDir, new Vault(Buffer.from(DATA_KEY, "hex"))), /tampered/);
+});
+
+test("a data folder with unencrypted records is refused", () => {
+  const dir = mkdtempSync(join(tmpdir(), "sep12-plain-"));
+  writeFileSync(join(dir, "customers.json"), "[]");
+  assert.throws(() => new Store(dir, new Vault(Buffer.from(DATA_KEY, "hex"))), /unencrypted/);
+  assert.throws(() => loadConfig({ ...baseEnv(), APPROVALS: "1", DATA_KEY: "short" }), /64 hex/);
+});
+
+function baseEnv() {
+  return {
     SIGNING_SECRET: Keypair.random().secret(),
     JWT_SECRET: "jwt-secret",
     OFFICERS: "Ana:token-aaa",
     SUBJECT_HMAC_KEY: "subject-key",
+    DATA_KEY,
   };
+}
+
+test("APPROVALS cannot ask for more officers than there are", () => {
+  const env = baseEnv();
   assert.throws(() => loadConfig(env), /needs at least 2 officers/);
   assert.equal(loadConfig({ ...env, APPROVALS: "1" }).approvals, 1);
   assert.throws(() => loadConfig({ ...env, APPROVALS: "0" }), /1 or more/);
