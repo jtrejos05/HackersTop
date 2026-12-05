@@ -2,15 +2,7 @@
  * Everything the app reads from or sends to Stellar testnet, straight to the
  * RPC: no backend in between, so what the page shows is what the ledger says.
  */
-import {
-  BASE_FEE,
-  Contract,
-  Keypair,
-  TransactionBuilder,
-  nativeToScVal,
-  rpc,
-  xdr,
-} from "@stellar/stellar-sdk";
+import { BASE_FEE, Contract, Keypair, TransactionBuilder, nativeToScVal, rpc, xdr } from "@stellar/stellar-sdk";
 
 import { Buffer } from "buffer";
 

@@ -46,7 +46,14 @@ export function Seal({ tone, date, land }: { tone: SealTone; date?: string; land
           TESTNET
         </text>
         <rect x="8" y="80" width="184" height="40" className="seal__band" strokeWidth="3" />
-        <text x="100" y="109" textAnchor="middle" className="seal__center" textLength="164" lengthAdjust="spacingAndGlyphs">
+        <text
+          x="100"
+          y="109"
+          textAnchor="middle"
+          className="seal__center"
+          textLength="164"
+          lengthAdjust="spacingAndGlyphs"
+        >
           {w.center}
         </text>
         {date && (

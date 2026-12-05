@@ -101,7 +101,7 @@ export function CustomerForm({
       }
       onSubmitted(v);
       if (v.status === "NEEDS_INFO") {
-        setError("Revisa los campos marcados y vuelve a enviar.");
+        setError("Revisa los campos marcados.");
       }
     } catch (err) {
       setError(apiMessage((err as Error).message));
@@ -115,7 +115,7 @@ export function CustomerForm({
       <div className="form__head">
         <h2>Tus datos</h2>
         <button type="button" className="link" onClick={() => setValues(example(type))}>
-          Llenar con datos de ejemplo
+          Usar datos de ejemplo
         </button>
       </div>
 
@@ -168,8 +168,7 @@ export function CustomerForm({
 
       {enhancedNeeded && enhanced && (
         <p className="notice" role="status">
-          Por tu perfil, la verificación tiene que ser reforzada: tus datos siguen aquí, solo falta subir tu documento
-          de identidad y enviar de nuevo.
+          Tu perfil requiere verificación reforzada: sube tu documento y reenvía.
         </p>
       )}
 
@@ -197,10 +196,8 @@ export function CustomerForm({
       <label className="consent">
         <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
         <span>
-          Autorizo al verificador a tratar estos datos para verificar mi identidad y cruzarlos con listas restrictivas
-          (OFAC y ONU), conforme a la Ley 1581 de 2012. Declaro que la información y el origen de los fondos son
-          ciertos. En Stellar solo quedará una constancia con huellas digitales, nunca mis datos. (Autorización{" "}
-          {CONSENT_VERSION})
+          Autorizo el tratamiento de mis datos para verificarme y cruzarlos con listas OFAC y ONU (Ley 1581 de 2012).
+          Declaro que son ciertos. ({CONSENT_VERSION})
         </span>
       </label>
 
@@ -210,7 +207,7 @@ export function CustomerForm({
         </p>
       )}
       <button className="btn btn--primary" disabled={busy || !consent}>
-        {busy ? "Enviando…" : "Enviar para verificación"}
+        {busy ? "Enviando…" : "Enviar"}
       </button>
     </form>
   );
@@ -255,7 +252,7 @@ function Field({
           accept="image/*,application/pdf"
           onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])}
         />
-        <span>{file ? `${file.name} (${Math.ceil(file.size / 1024)} KB)` : "Elegir una foto o un PDF"}</span>
+        <span>{file ? `${file.name} (${Math.ceil(file.size / 1024)} KB)` : "Elegir foto o PDF"}</span>
       </label>
     );
   } else if (CHOICES[name]) {
@@ -341,15 +338,13 @@ function Field({
       {nit && (
         <p className={`field__hint ${nit.ok ? "is-ok" : "is-bad"}`}>
           {nit.ok
-            ? "Dígito de verificación correcto."
+            ? "Dígito correcto."
             : nit.reason === "digit"
-              ? `El dígito de verificación debería ser ${nit.expected}.`
-              : "Escribe el número y el dígito, por ejemplo 900123456-8."}
+              ? `El dígito debería ser ${nit.expected}.`
+              : "Ejemplo: 900123456-8."}
         </p>
       )}
-      {provided && !message && (
-        <p className="field__hint">Ya lo enviaste. Escribe de nuevo solo si quieres cambiarlo.</p>
-      )}
+      {provided && !message && <p className="field__hint">Ya enviado. Escribe solo para cambiarlo.</p>}
       {message && (
         <p id={`${id}-msg`} className="field__msg">
           {message}

@@ -42,7 +42,7 @@ export function Certificate({ token, donor, donation }: { token: string; donor: 
       <header>
         <h2>Certificado de donación</h2>
         <p className="muted">
-          {FOUNDATION.name}, NIT {FOUNDATION.nit}, certifica que recibió la siguiente donación.
+          {FOUNDATION.name}, NIT {FOUNDATION.nit}, certifica esta donación.
         </p>
       </header>
       <dl>
@@ -62,7 +62,7 @@ export function Certificate({ token, donor, donation }: { token: string; donor: 
         </div>
         <div>
           <dt>Forma</dt>
-          <dd>Transferencia en la red Stellar (testnet) a la tesorería de la fundación</dd>
+          <dd>Transferencia en Stellar (testnet)</dd>
         </div>
         <div>
           <dt>Destinación</dt>
@@ -79,8 +79,8 @@ export function Certificate({ token, donor, donation }: { token: string; donor: 
       </dl>
       <ul className="certificate__checks">
         <li>
-          Donante verificado ({data.kind === "Kyb" ? "KYB" : "KYC"} {data.level === 2 ? "reforzado" : "básico"}) en el
-          registro de identidad de Stellar, cuenta <span className="hash">{donor.slice(0, 8)}…</span>
+          Donante verificado ({data.kind === "Kyb" ? "KYB" : "KYC"} {data.level === 2 ? "reforzado" : "básico"}), cuenta{" "}
+          <span className="hash">{donor.slice(0, 8)}…</span>
           {data.evidence_hash && (
             <>
               , evidencia <span className="hash">{data.evidence_hash.slice(0, 12)}…</span>
@@ -90,18 +90,15 @@ export function Certificate({ token, donor, donation }: { token: string; donor: 
         </li>
         <li>
           {foundation?.status === "Verified"
-            ? `Fundación verificada (KYB) en el mismo registro, vigente hasta el ${dateEs(foundation.expiresAt)}.`
+            ? `Fundación verificada (KYB) hasta el ${dateEs(foundation.expiresAt)}.`
             : foundation
-              ? "La fundación todavía no tiene constancia KYB vigente en el registro."
-              : "Consultando la verificación de la fundación en Stellar…"}
+              ? "Fundación sin KYB vigente."
+              : "Consultando…"}
         </li>
-        <li>
-          La tesorería solo aceptó el dinero después de comprobar en el contrato que el donante estaba verificado.
-        </li>
+        <li>El contrato comprobó al donante antes de aceptar el dinero.</li>
       </ul>
       <p className="certificate__legal muted">
-        Para el descuento del artículo 125-2 del Estatuto Tributario, la fundación entrega este certificado firmado por
-        su revisor fiscal o contador. Los datos de la donación se pueden comprobar en Stellar con la transacción.
+        Para el descuento del art. 125-2 del Estatuto Tributario, lo firma el revisor fiscal o contador.
       </p>
       <button type="button" className="btn btn--quiet certificate__print" onClick={() => window.print()}>
         Imprimir o guardar en PDF
