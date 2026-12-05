@@ -62,6 +62,9 @@ pub struct Attestation {
     pub expires_at: u64,
     /// 0 while active; otherwise when it was revoked.
     pub revoked_at: u64,
+    /// The council revoked it (and blocked the subject), rather than its own
+    /// verifier.
+    pub revoked_by_council: bool,
 }
 
 #[contracttype]
@@ -169,4 +172,8 @@ pub enum Error {
     /// The council revoked this subject for this kind: only the council can
     /// allow a new attestation (`Unblock`).
     BlockedByCouncil = 14,
+    /// Another verifier revoked this subject's attestation, and it has not
+    /// expired: only that verifier attests it again, unless the council takes
+    /// the case over (`Revoke`, then `Unblock`).
+    RevokedByAnotherVerifier = 15,
 }

@@ -626,6 +626,110 @@ fn a_verifier_revocation_does_not_block() {
 }
 
 #[test]
+fn another_verifier_cannot_undo_a_revocation() {
+    let c = setup();
+    let x = claim(&c.env, IdentityKind::Kyc, LEVEL_BASIC);
+    c.client.attest(&c.verifier, &c.donor, &x);
+    c.client.revoke(
+        &c.verifier,
+        &c.donor,
+        &IdentityKind::Kyc,
+        &symbol_short!("fraud"),
+    );
+
+    // A second verifier, maybe less careful, cannot verify the donor again.
+    let other = Address::generate(&c.env);
+    accredit(&c, &other, accreditation(&c.env, true, false, LEVEL_BASIC));
+    assert_eq!(
+        c.client.try_attest(&other, &c.donor, &x),
+        Err(Ok(Error::RevokedByAnotherVerifier))
+    );
+    assert_eq!(
+        c.client.status(&c.donor, &IdentityKind::Kyc),
+        IdentityStatus::Revoked
+    );
+
+    // The verifier that revoked can, after a new review.
+    c.client.attest(&c.verifier, &c.donor, &x);
+    assert!(c
+        .client
+        .is_verified(&c.donor, &IdentityKind::Kyc, &LEVEL_BASIC));
+
+    // An active attestation stays open to renewal by any verifier.
+    c.client.attest(&other, &c.donor, &x);
+    let a = c.client.attestation(&c.donor, &IdentityKind::Kyc).unwrap();
+    assert_eq!(a.verifier, other);
+}
+
+#[test]
+fn a_revocation_binds_other_verifiers_until_it_would_have_expired() {
+    let c = setup();
+    let x = claim(&c.env, IdentityKind::Kyc, LEVEL_BASIC);
+    c.client.attest(&c.verifier, &c.donor, &x);
+    c.client.revoke(
+        &c.verifier,
+        &c.donor,
+        &IdentityKind::Kyc,
+        &symbol_short!("docs_exp"),
+    );
+    let other = Address::generate(&c.env);
+    accredit(&c, &other, accreditation(&c.env, true, false, LEVEL_BASIC));
+
+    c.env.ledger().set_timestamp(x.expires_at);
+    let mut fresh = claim(&c.env, IdentityKind::Kyc, LEVEL_BASIC);
+    fresh.expires_at = x.expires_at + 365 * DAY;
+    c.client.attest(&other, &c.donor, &fresh);
+    assert!(c
+        .client
+        .is_verified(&c.donor, &IdentityKind::Kyc, &LEVEL_BASIC));
+}
+
+#[test]
+fn the_council_can_take_over_a_verifier_revocation() {
+    let c = setup();
+    let x = claim(&c.env, IdentityKind::Kyc, LEVEL_BASIC);
+    c.client.attest(&c.verifier, &c.donor, &x);
+    c.client.revoke(
+        &c.verifier,
+        &c.donor,
+        &IdentityKind::Kyc,
+        &symbol_short!("docs_exp"),
+    );
+    let key = AttestationKey {
+        subject: c.donor.clone(),
+        kind: IdentityKind::Kyc,
+    };
+    let revoked_at = c
+        .client
+        .attestation(&c.donor, &IdentityKind::Kyc)
+        .unwrap()
+        .revoked_at;
+
+    // The council reviews the case: its revocation blocks the subject...
+    pass(&c, &Action::Revoke(key.clone()));
+    let a = c.client.attestation(&c.donor, &IdentityKind::Kyc).unwrap();
+    assert!(a.revoked_by_council);
+    assert_eq!(
+        a.revoked_at, revoked_at,
+        "the original revocation time is kept"
+    );
+    assert!(c.client.is_blocked(&c.donor, &IdentityKind::Kyc));
+    assert_eq!(
+        c.client.try_propose(&c.alice, &Action::Revoke(key.clone())),
+        Err(Ok(Error::InvalidState))
+    );
+
+    // ...and unblocking releases it to any verifier.
+    pass(&c, &Action::Unblock(key));
+    let other = Address::generate(&c.env);
+    accredit(&c, &other, accreditation(&c.env, true, false, LEVEL_BASIC));
+    c.client.attest(&other, &c.donor, &x);
+    assert!(c
+        .client
+        .is_verified(&c.donor, &IdentityKind::Kyc, &LEVEL_BASIC));
+}
+
+#[test]
 fn lowering_a_verifier_level_lowers_what_it_attested() {
     let c = setup();
     c.client.attest(
