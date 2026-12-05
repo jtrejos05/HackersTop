@@ -1095,6 +1095,13 @@ textarea:focus-visible {
 .alert p {
   margin: 0.3rem 0 0;
 }
+.alert ul {
+  margin: 0.4rem 0 0;
+  padding-left: 1.1rem;
+}
+.alert li + li {
+  margin-top: 0.25rem;
+}
 
 .ledger {
   list-style: none;

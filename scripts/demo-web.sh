@@ -9,8 +9,9 @@
 #   (<prefix>-verifier in the Stellar CLI keystore, default prefix "ll").
 #   Its key is read at run time and never written to disk.
 # * Two compliance officers must approve each file: Ana Gómez (token
-#   "demo-oficial") and Luis Pérez ("demo-oficial-2"). The watchlist flags
-#   "Pablo Escobar" and "Salvatore Mancuso", to show the screening.
+#   "demo-oficial") and Luis Pérez ("demo-oficial-2"). Files are screened
+#   against the bundled OFAC SDN and UN snapshot ("Salvatore Mancuso" is on
+#   OFAC's list) and a demo internal watchlist ("Pablo Escobar").
 # * Server secrets and customer files live in .demo/ (ignored by git); the files
 #   are encrypted with the DATA_KEY kept in .demo/secrets.env.
 set -euo pipefail
@@ -48,7 +49,7 @@ set +a
 port=${DEMO_PORT:-8642}
 export PORT=$port HOME_DOMAIN=localhost:$port PUBLIC_URL=http://localhost:$port
 export OFFICERS="Ana Gómez:demo-oficial,Luis Pérez:demo-oficial-2"
-export WATCHLIST="pablo escobar,salvatore mancuso"
+export WATCHLIST="pablo escobar"
 export DATA_DIR="$PWD/.demo/data"
 export WEB_DIR="$PWD/apps/identity-web/dist"
 export SOROBAN_RPC_URL=https://soroban-testnet.stellar.org
