@@ -74,7 +74,6 @@ export function Donate() {
     <div className="page page--donate">
       <header className="pagehead">
         <h1>Dona a {FOUNDATION.name}</h1>
-        <p>Solo recibe dinero de donantes verificados. Verifícate una vez y dona donde quieras.</p>
       </header>
       <Stepper steps={STEPS} current={step} />
       {error && (
@@ -377,7 +376,6 @@ function DonateStep({ kp, token }: { kp: Keypair; token: string }) {
 
       <section className="panel panel--give">
         <h2>Ya puedes donar</h2>
-        <p>Para {FOUNDATION.project}. Cada gasto queda registrado con su factura.</p>
         <fieldset className="amounts">
           <legend>¿Cuánto?</legend>
           {AMOUNTS.map((a) => (
