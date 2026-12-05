@@ -41,7 +41,7 @@ Donor or foundation representative (wallet)
   │ 3. SEP-12: PUT /customer → automatic checks → PROCESSING
   ▼
 Verifier (SEP-12 server)            personal data and documents stay here
-  │ 4. Compliance officer reviews → ACCEPTED
+  │ 4. Two compliance officers approve → ACCEPTED
   │ 5. attest(verifier, subject, {kind, level, subject_ref, evidence_hash, expires_at})
   ▼
 identity-registry ──── identity_attested ────► wallets, explorers, auditors
@@ -84,7 +84,7 @@ Only addresses, hashes, levels and timestamps. Never a name, an id number or a d
 | `level` | `u32` | `1` basic, `2` enhanced |
 | `verifier` | `Address` | The accredited verifier that signed the attestation |
 | `subject_ref` | `BytesN<32>` | See below |
-| `evidence_hash` | `BytesN<32>` | SHA-256 of the canonical JSON of the verifier's review record (fields, document hashes, warnings, officer, date and a random salt). The verifier shows the record to auditors, who recompute the hash |
+| `evidence_hash` | `BytesN<32>` | SHA-256 of the canonical JSON of the verifier's review record (fields, document hashes, warnings, the approving officers, date and a random salt). The verifier shows the record to auditors, who recompute the hash |
 | `issued_at`, `expires_at`, `revoked_at` | `u64` | Ledger timestamps. At most two years of validity (`MAX_VALIDITY_SECS`) |
 | `revoked_by_council` | `bool` | The council revoked it (`Revoke` proposal), not its verifier |
 
@@ -194,4 +194,5 @@ name followed by the fields marked as topics; data is a map of the other fields.
 
 - **Draft 1 (2026-12-03):** first version.
 - **Draft 2 (2026-12-05):** a verifier can no longer replace another verifier's revoked
-  attestation (`revoked_by_council`, `RevokedByAnotherVerifier`).
+  attestation (`revoked_by_council`, `RevokedByAnotherVerifier`); the reference verifier attests
+  only after two officers approve.
