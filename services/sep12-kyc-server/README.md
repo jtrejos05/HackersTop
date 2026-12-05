@@ -34,6 +34,16 @@ sealed record (`version: 2`) lists every approving officer in order. If an accep
 representative's attestation but the treasury's fails, the first one is revoked (`aborted`), the
 last approval is dropped and the file stays in review.
 
+## Personal data at rest
+
+Customer records and every uploaded document are encrypted with AES-256-GCM under `DATA_KEY`
+(`src/vault.ts`), with a fresh nonce per write and associated data that names each blob, so one
+cannot be swapped for another. A copy of `DATA_DIR` without the key reveals nothing; a changed
+byte makes the server refuse the file instead of reading it. Documents are checked against their
+SHA-256 on every read, and served to officers with `Cache-Control: no-store`. A folder with an
+unencrypted `customers.json` from an older version is refused, not read. `DELETE /customer`
+erases the record and its uploads.
+
 ## Checks
 
 Automatic checks reject what is plainly wrong; they never accept anyone on their own.
@@ -85,8 +95,8 @@ curl -s -X POST localhost:8000/admin/customers/<id>/decision -H "Authorization: 
   accounts (SEP-45).
 - Customers behind a memo (shared accounts) are accepted off chain but never attested, since
   that would vouch for every user of the shared account.
-- Storage is a JSON file and a folder: fine for a reference server, not for production, which
-  needs encryption at rest and access logs.
+- Storage is one sealed file and a folder, encrypted at rest (below): fine for a reference
+  server. Production adds a database, a key manager that can rotate `DATA_KEY`, and access logs.
 - SEP-12 `PUT /customer/verification` (confirmation codes) is not implemented.
 
 ## End to end on testnet
