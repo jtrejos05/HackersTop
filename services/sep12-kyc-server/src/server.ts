@@ -54,10 +54,21 @@ function snapshot(c: Customer): string {
   return JSON.stringify([c.fields, files]);
 }
 
-/** What the review queue shows for a file: the organization's or the person's name. */
+/**
+ * How the review queue names a file: a legal entity by its name (not personal
+ * data under Ley 1581), a person only by initials, so the queue shows no
+ * personal data. The full name is in the file, and opening it is logged.
+ */
 function displayName(c: Customer): string {
   const f = c.fields;
-  return f["organization.name"] ?? ([f.first_name, f.last_name].filter(Boolean).join(" ") || `${c.account.slice(0, 4)}…`);
+  if (f["organization.name"]) return f["organization.name"];
+  const initials = [f.first_name, f.last_name]
+    .join(" ")
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((w) => `${w[0]!.toUpperCase()}.`)
+    .join(" ");
+  return initials || `${c.account.slice(0, 4)}…`;
 }
 
 function typeOf(value: unknown): string {
@@ -82,13 +93,27 @@ export function createApp({ config, store, registry }: Deps) {
   // ---- SEP-1 ----
 
   app.get("/.well-known/stellar.toml", (_req, res) => {
+    const q = (s: string) => JSON.stringify(s);
     const lines = [
-      `NETWORK_PASSPHRASE = "${config.networkPassphrase}"`,
-      `SIGNING_KEY = "${Keypair.fromSecret(config.signingSecret).publicKey()}"`,
-      `WEB_AUTH_ENDPOINT = "${config.publicUrl}/auth"`,
-      `KYC_SERVER = "${config.publicUrl}"`,
+      `VERSION = "2.7.0"`,
+      `NETWORK_PASSPHRASE = ${q(config.networkPassphrase)}`,
+      `SIGNING_KEY = ${q(Keypair.fromSecret(config.signingSecret).publicKey())}`,
+      `WEB_AUTH_ENDPOINT = ${q(`${config.publicUrl}/auth`)}`,
+      `KYC_SERVER = ${q(config.publicUrl)}`,
     ];
-    if (config.soroban) lines.push(`IDENTITY_REGISTRY = "${config.soroban.registryId}"`);
+    if (config.soroban) {
+      // The verifier account that signs attestations: readers can tie it to this domain.
+      lines.push(`ACCOUNTS = [${q(Keypair.fromSecret(config.soroban.verifierSecret).publicKey())}]`);
+      lines.push(`IDENTITY_REGISTRY = ${q(config.soroban.registryId)}`);
+    }
+    lines.push(
+      "",
+      "[DOCUMENTATION]",
+      `ORG_NAME = ${q(config.org.name)}`,
+      ...(config.org.url ? [`ORG_URL = ${q(config.org.url)}`] : []),
+      `ORG_DESCRIPTION = ${q(config.org.description)}`,
+      ...(config.org.email ? [`ORG_OFFICIAL_EMAIL = ${q(config.org.email)}`] : []),
+    );
     res.type("text/plain").set("Access-Control-Allow-Origin", "*").send(`${lines.join("\n")}\n`);
   });
 

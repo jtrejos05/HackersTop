@@ -397,6 +397,8 @@ test("stellar.toml announces the SEP-10 and SEP-12 endpoints", async () => {
   assert.match(res.text, /KYC_SERVER = "http:\/\/kyc\.test"/);
   assert.match(res.text, /WEB_AUTH_ENDPOINT = "http:\/\/kyc\.test\/auth"/);
   assert.match(res.text, /SIGNING_KEY = "G[A-Z2-7]{55}"/);
+  assert.match(res.text, /\[DOCUMENTATION\]\nORG_NAME = "Constancia/);
+  assert.match(res.text, /ORG_DESCRIPTION = "/);
 });
 
 test("the evidence names the officer who owns the token, whatever the request says", async () => {
@@ -692,6 +694,8 @@ test("the queue shows no personal data, and every opening and decision lands in 
     "updated_at",
   ]);
   assert.ok(!JSON.stringify(list.body).includes("1020304050"));
+  assert.equal(list.body[0].name, "A. G.");
+  assert.ok(!/Ana|Gómez/.test(JSON.stringify(list.body)), "only initials in the queue");
 
   await detail(app, body.id);
   await detail(app, body.id, SECOND_OFFICER);
