@@ -1194,3 +1194,170 @@ textarea:focus-visible {
     transition: none !important;
   }
 }
+
+/* ---- Due diligence: risk, beneficial owners, official sources, access log ---- */
+
+.risk {
+  border-radius: 999px;
+  padding: 0 0.5rem;
+  font-weight: 650;
+  border: 1px solid currentColor;
+}
+.risk--medium {
+  color: var(--ochre);
+}
+.risk--high {
+  color: var(--red);
+}
+
+.riskbox {
+  margin-top: 1.25rem;
+  padding: 0.75rem 1.25rem;
+  border-left: 4px solid var(--green);
+  background: color-mix(in srgb, var(--green) 6%, var(--white));
+  border-radius: 0 var(--r-sm) var(--r-sm) 0;
+}
+.riskbox.risk--medium {
+  border-left-color: var(--ochre);
+  background: color-mix(in srgb, var(--ochre) 8%, var(--white));
+}
+.riskbox.risk--high {
+  border-left-color: var(--red);
+  background: color-mix(in srgb, var(--red) 6%, var(--white));
+}
+.riskbox p {
+  margin: 0;
+  color: var(--ink);
+}
+.riskbox p + p {
+  margin-top: 0.25rem;
+}
+
+.owners {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0 0 1.25rem;
+  font-size: var(--s-1);
+}
+.owners caption {
+  text-align: left;
+  font-weight: 650;
+  margin-bottom: 0.4rem;
+  font-size: var(--s0);
+}
+.owners th,
+.owners td {
+  text-align: left;
+  padding: 0.35rem 0.5rem 0.35rem 0;
+  border-bottom: 1px solid var(--line);
+}
+.owners td:last-child,
+.owners th:last-child {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.consent {
+  margin: 0 0 1rem;
+  font-size: var(--s-1);
+}
+
+.manual,
+.access {
+  margin: 0 0 1.25rem;
+}
+.access {
+  margin-top: 1.25rem;
+  padding: 0.75rem 1.25rem;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+}
+.manual summary,
+.access summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+.manual p,
+.access p {
+  margin: 0.5rem 0;
+  font-size: var(--s-1);
+}
+.manual ul,
+.access ol {
+  margin: 0;
+  padding-left: 1.1rem;
+  display: grid;
+  gap: 0.25rem;
+}
+.access ol {
+  font-size: var(--s-1);
+}
+
+/* ---- Donation certificate ---- */
+
+.donations h3 {
+  font-size: var(--s0);
+  margin: 1.25rem 0 0.4rem;
+}
+.donations ul {
+  margin: 0;
+  padding-left: 1.1rem;
+}
+
+.certificate {
+  grid-column: 1 / -1;
+  margin-top: 1.5rem;
+  padding: 2rem 2.25rem;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-top: 6px solid var(--violet);
+  border-radius: var(--r-sm);
+  max-width: 46rem;
+}
+.certificate h2 {
+  margin: 0;
+  font-size: var(--s2);
+}
+.certificate dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.5rem 1.5rem;
+  margin: 1.5rem 0;
+}
+.certificate dl > div {
+  display: contents;
+}
+.certificate dt {
+  color: var(--ink-2);
+}
+.certificate dd {
+  margin: 0;
+}
+.certificate__checks {
+  margin: 0 0 1rem;
+  padding-left: 1.1rem;
+  display: grid;
+  gap: 0.35rem;
+}
+.certificate__legal {
+  font-size: var(--s-1);
+}
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .certificate,
+  .certificate * {
+    visibility: visible;
+  }
+  .certificate {
+    position: absolute;
+    inset: 0 auto auto 0;
+    border: none;
+    margin: 0;
+  }
+  .certificate__print {
+    display: none;
+  }
+}

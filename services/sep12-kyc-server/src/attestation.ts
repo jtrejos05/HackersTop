@@ -12,6 +12,7 @@
 import { createHash, createHmac, randomBytes } from "node:crypto";
 
 import type { Kind } from "./fields.js";
+import type { Risk } from "./risk.js";
 import { parseNit } from "./validation.js";
 
 export function sha256Hex(data: string | Buffer): string {
@@ -80,6 +81,10 @@ export interface EvidenceRecord {
   warnings: string[];
   /** The sanctions lists, and their publication dates, that the file was screened against. */
   screened_against: { list: string; published: string }[];
+  /** Risk rating when the file was accepted, and why. */
+  risk: Risk;
+  /** The data processing authorization the customer gave, and when. */
+  consent: { version: string; at: string };
   decision: "ACCEPTED";
   /** The officers who approved, in order; the last one's approval is `decided_at`. */
   officers: string[];

@@ -21,6 +21,52 @@ export interface CustomerType {
   fields: Record<string, FieldSpec>;
 }
 
+/** Version of the data processing authorization (Ley 1581 de 2012) customers accept. */
+export const CONSENT_VERSION = "ley1581-2026-12";
+
+/**
+ * Declarations every Colombian onboarding asks for (SARLAFT): the origin of
+ * the funds, whether the person is politically exposed (Decreto 830 de 2021),
+ * and the authorization to process personal data (Ley 1581 de 2012). They are
+ * not SEP-9 fields; SEP-12 lets a server ask for its own.
+ */
+const declarations = (kind: "person" | "organization"): Record<string, FieldSpec> => ({
+  funds_origin: {
+    type: "string",
+    description:
+      kind === "person"
+        ? "Origin of the funds to donate (declaración de origen de fondos)"
+        : "Origin of the organization's funds (declaración de origen de fondos)",
+    choices:
+      kind === "person"
+        ? ["salary", "fees", "business", "savings", "pension", "inheritance", "asset_sale", "other"]
+        : ["donations", "international_cooperation", "business", "public_funds", "investments", "other"],
+  },
+  funds_origin_detail: {
+    type: "string",
+    description: "Details of the origin of the funds; required when funds_origin is other",
+    optional: true,
+  },
+  pep: {
+    type: "string",
+    description:
+      kind === "person"
+        ? "Politically exposed person (PEP, Decreto 830 de 2021), or close relative or associate of one"
+        : "Whether the legal representative, a board member or a beneficial owner is a politically exposed person",
+    choices: ["no", "yes"],
+  },
+  pep_role: {
+    type: "string",
+    description: "Public office held and dates; required when pep is yes",
+    optional: true,
+  },
+  data_consent: {
+    type: "string",
+    description: `Authorization to process personal data under Ley 1581 de 2012; send the version accepted, "${CONSENT_VERSION}"`,
+    choices: [CONSENT_VERSION],
+  },
+});
+
 const person: Record<string, FieldSpec> = {
   first_name: { type: "string", description: "Given or first name" },
   last_name: { type: "string", description: "Family or last name" },
@@ -40,6 +86,7 @@ const person: Record<string, FieldSpec> = {
     type: "string",
     description: "Country that issued the document, ISO 3166-1 alpha-3",
   },
+  ...declarations("person"),
 };
 
 const personEnhanced: Record<string, FieldSpec> = {
@@ -66,6 +113,12 @@ const organization: Record<string, FieldSpec> = {
   "organization.registered_address": { type: "string", description: "Registered address" },
   "organization.email": { type: "string", description: "Organization contact email" },
   "organization.website": { type: "string", description: "Organization website", optional: true },
+  beneficial_owners: {
+    type: "string",
+    description:
+      "Beneficial owners (beneficiarios finales, Resolución DIAN 164 de 2021): people who own 5 % or more or control the organization, one per line as 'name, id number, percentage', e.g. 'Lucía Martínez, 52123456, 60'",
+  },
+  ...declarations("organization"),
   stellar_treasury: {
     type: "string",
     description:
@@ -79,7 +132,7 @@ const organizationEnhanced: Record<string, FieldSpec> = {
   "organization.director_name": { type: "string", description: "Legal representative" },
   "organization.shareholder_name": {
     type: "string",
-    description: "Beneficial owners or board members, comma separated",
+    description: "Board members, comma separated",
   },
   "organization.photo_incorporation_doc": {
     type: "binary",

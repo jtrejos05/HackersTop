@@ -14,7 +14,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
 
-import { parseNit } from "./validation.js";
+import { parseNit, screenedPeople } from "./validation.js";
 
 export interface SanctionsEntry {
   list: string;
@@ -108,21 +108,18 @@ export class SanctionsList {
   /** Every listed person or organisation that the customer's names or id numbers match. */
   screen(fields: Record<string, string>): SanctionsHit[] {
     const hits = new Map<number, SanctionsHit["by"]>();
-    const id = (fields.id_number ?? "").replace(/[^0-9]/g, "");
-    if (id && (fields.id_country_code ?? fields.address_country_code) === "COL") {
-      for (const i of this.byCedula.get(id) ?? []) hits.set(i, "cedula");
+    const people = screenedPeople(fields);
+    const colombian =
+      (fields.id_country_code ?? fields.address_country_code ?? fields["organization.address_country_code"]) === "COL";
+    for (const p of colombian ? people : []) {
+      const id = (p.id ?? "").replace(/[^0-9]/g, "");
+      for (const i of (id && this.byCedula.get(id)) || []) hits.set(i, "cedula");
     }
     const nit = parseNit(fields["organization.registration_number"] ?? "")?.base;
     if (nit && fields["organization.address_country_code"] === "COL") {
       for (const i of this.byNit.get(nit) ?? []) hits.set(i, "nit");
     }
-    const names = [
-      [fields.first_name, fields.last_name].filter(Boolean).join(" "),
-      fields["organization.name"] ?? "",
-      fields["organization.director_name"] ?? "",
-      ...(fields["organization.shareholder_name"] ?? "").split(","),
-    ];
-    for (const name of names) {
+    for (const { name } of people) {
       const mine = new Set(nameTokens(name));
       if (mine.size < 2) continue;
       // Candidates share at least one word with the customer's name.

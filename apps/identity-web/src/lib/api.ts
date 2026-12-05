@@ -34,11 +34,29 @@ export interface Attestation {
   revoked?: { reason: string; at: string; txHash?: string };
 }
 
+/** A file in the review queue: enough to pick it, no personal data. */
+export interface QueueItem {
+  id: string;
+  type: string;
+  status: CustomerStatus;
+  name: string;
+  alerts: number;
+  risk: RiskLevel;
+  approvals: { officer: string; at: string }[];
+  created_at: string;
+  updated_at: string;
+}
+
+export type RiskLevel = "low" | "medium" | "high";
+
+/** A file once an officer opens it; the server records the opening. */
 export interface OfficerCustomer {
   id: string;
   account: string;
   type: string;
   status: CustomerStatus;
+  risk: { level: RiskLevel; reasons: string[] };
+  consent?: { version: string; at: string };
   fields: Record<string, string>;
   files: Record<string, { sha256: string; size: number; mimetype: string }>;
   field_errors: Record<string, string>;
@@ -78,9 +96,7 @@ async function call<T>(path: string, init: RequestInit & { token?: string } = {}
 
 /** Signs the server's challenge with the account key and returns the session token. */
 export async function signIn(kp: Keypair): Promise<string> {
-  const challenge = await call<{ transaction: string; network_passphrase: string }>(
-    `/auth?account=${kp.publicKey()}`,
-  );
+  const challenge = await call<{ transaction: string; network_passphrase: string }>(`/auth?account=${kp.publicKey()}`);
   const tx = TransactionBuilder.fromXDR(challenge.transaction, challenge.network_passphrase);
   tx.sign(kp);
   const { token } = await call<{ token: string }>("/auth", {
@@ -94,6 +110,19 @@ export async function signIn(kp: Keypair): Promise<string> {
 
 export function getCustomer(token: string, type: string): Promise<CustomerView> {
   return call(`/customer?type=${encodeURIComponent(type)}`, { token });
+}
+
+/** The verified customer's name and id, for its donation certificate; only to the account itself. */
+export interface CertificateData {
+  kind: "Kyc" | "Kyb";
+  level: number;
+  name: string;
+  document: { type: string; number: string };
+  evidence_hash?: string;
+}
+
+export function certificate(token: string): Promise<CertificateData> {
+  return call("/customer/certificate", { token });
 }
 
 export function putCustomer(
@@ -125,8 +154,24 @@ export function me(token: string): Promise<Officer> {
   return call("/admin/me", { headers: officer(token) });
 }
 
-export function listCustomers(token: string): Promise<OfficerCustomer[]> {
+export function listCustomers(token: string): Promise<QueueItem[]> {
   return call("/admin/customers", { headers: officer(token) });
+}
+
+export function openCustomer(token: string, id: string): Promise<OfficerCustomer> {
+  return call(`/admin/customers/${id}`, { headers: officer(token) });
+}
+
+export interface AccessEntry {
+  at: string;
+  by: string;
+  action: "view" | "view_file" | "view_evidence" | "approve" | "reject" | "revoke" | "erased_by_customer";
+  detail?: string;
+  hash: string;
+}
+
+export function accessLog(token: string, id: string): Promise<{ entries: AccessEntry[]; chain_intact: boolean }> {
+  return call(`/admin/customers/${id}/access`, { headers: officer(token) });
 }
 
 export function decide(

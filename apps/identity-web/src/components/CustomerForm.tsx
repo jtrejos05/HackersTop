@@ -2,9 +2,14 @@ import { useMemo, useState } from "react";
 
 import { getCustomer, putCustomer, type CustomerView, type FieldSpec } from "../lib/api";
 import { checkNit, nitCheckDigit } from "../lib/nit";
-import { apiMessage, COUNTRIES, FIELD_HINTS, FIELD_LABELS, fieldError, ID_TYPES } from "../lib/text";
+import { apiMessage, CHOICES, COUNTRIES, FIELD_HINTS, FIELD_LABELS, fieldError, ID_TYPES } from "../lib/text";
+
+/** The data processing authorization this form shows; the verifier records its version and date. */
+export const CONSENT_VERSION = "ley1581-2026-12";
 
 const ORDER = Object.keys(FIELD_LABELS);
+/** Shown, and required, only when the answer above calls for them. */
+const CONDITIONAL = ["funds_origin_detail", "pep_role"];
 
 function example(type: string): Record<string, string> {
   const n = (digits: number) => String(Math.floor(10 ** (digits - 1) + Math.random() * 9 * 10 ** (digits - 1)));
@@ -19,6 +24,9 @@ function example(type: string): Record<string, string> {
       "organization.website": "https://amigosdelcomedor.org",
       "organization.director_name": "Lucía Martínez",
       "organization.shareholder_name": "Lucía Martínez, Andrés Rojas",
+      beneficial_owners: `Lucía Martínez, ${n(8)}, 60\nAndrés Rojas, ${n(8)}, 40`,
+      funds_origin: "donations",
+      pep: "no",
     };
   }
   return {
@@ -30,6 +38,8 @@ function example(type: string): Record<string, string> {
     id_type: "cedula_ciudadania",
     id_number: n(10),
     id_country_code: "COL",
+    funds_origin: "salary",
+    pep: "no",
   };
 }
 
@@ -52,6 +62,7 @@ export function CustomerForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [submitted, setSubmitted] = useState(false);
+  const [enhancedNeeded, setEnhancedNeeded] = useState(false);
 
   const isOrg = type.startsWith("organization");
   const enhanced = type.endsWith("-enhanced");
@@ -61,8 +72,12 @@ export function CustomerForm({
     const all: Record<string, FieldSpec & { provided?: boolean }> = {};
     for (const [k, f] of Object.entries(view?.fields ?? {})) all[k] = f;
     for (const [k, f] of Object.entries(view?.provided_fields ?? {})) all[k] = { ...f, provided: true };
-    return ORDER.filter((k) => all[k]).map((k) => [k, all[k]!] as const);
-  }, [view]);
+    // Details are asked only when the answer above calls for them.
+    const shown = (k: string) =>
+      (k !== "funds_origin_detail" || (values.funds_origin ?? "") === "other" || !!all[k]?.provided) &&
+      (k !== "pep_role" || (values.pep ?? "") === "yes" || !!all[k]?.provided);
+    return ORDER.filter((k) => all[k] && shown(k)).map((k) => [k, all[k]!] as const);
+  }, [view, values.funds_origin, values.pep]);
 
   function set(k: string, v: string) {
     setValues((s) => ({ ...s, [k]: v }));
@@ -74,9 +89,16 @@ export function CustomerForm({
     setError(undefined);
     try {
       const fields = Object.fromEntries(Object.entries(values).filter(([, v]) => v.trim() !== ""));
-      await putCustomer(token, type, fields, files);
+      await putCustomer(token, type, { ...fields, data_consent: CONSENT_VERSION }, files);
       const v = await getCustomer(token, type);
       setSubmitted(true);
+      if (v.status === "NEEDS_INFO" && /enhanced verification/.test(v.message ?? "") && !enhanced) {
+        // Enhanced due diligence: same data, plus documents, under the enhanced type.
+        setEnhancedNeeded(true);
+        setSubmitted(false);
+        onType(`${base}-enhanced`);
+        return;
+      }
       onSubmitted(v);
       if (v.status === "NEEDS_INFO") {
         setError("Revisa los campos marcados y vuelve a enviar.");
@@ -144,6 +166,13 @@ export function CustomerForm({
         ))}
       </fieldset>
 
+      {enhancedNeeded && enhanced && (
+        <p className="notice" role="status">
+          Por tu perfil, la verificación tiene que ser reforzada: tus datos siguen aquí, solo falta subir tu documento
+          de identidad y enviar de nuevo.
+        </p>
+      )}
+
       <div className="fields">
         {spec.map(([k, f]) => {
           const raw = f.error && submitted ? fieldError(f.error) : undefined;
@@ -168,8 +197,10 @@ export function CustomerForm({
       <label className="consent">
         <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
         <span>
-          Autorizo al verificador a tratar estos datos para verificar mi identidad, conforme a la Ley 1581 de 2012. En
-          Stellar solo quedará una constancia con huellas digitales, nunca mis datos.
+          Autorizo al verificador a tratar estos datos para verificar mi identidad y cruzarlos con listas restrictivas
+          (OFAC y ONU), conforme a la Ley 1581 de 2012. Declaro que la información y el origen de los fondos son
+          ciertos. En Stellar solo quedará una constancia con huellas digitales, nunca mis datos. (Autorización{" "}
+          {CONSENT_VERSION})
         </span>
       </label>
 
@@ -218,9 +249,35 @@ function Field({
   if (spec.type === "binary") {
     input = (
       <label className={`drop ${file ? "has-file" : ""}`}>
-        <input {...common} type="file" accept="image/*,application/pdf" onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])} />
+        <input
+          {...common}
+          type="file"
+          accept="image/*,application/pdf"
+          onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])}
+        />
         <span>{file ? `${file.name} (${Math.ceil(file.size / 1024)} KB)` : "Elegir una foto o un PDF"}</span>
       </label>
+    );
+  } else if (CHOICES[name]) {
+    input = (
+      <select {...common} value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">Elige una opción</option>
+        {(spec.choices ?? Object.keys(CHOICES[name]!)).map((v) => (
+          <option key={v} value={v}>
+            {CHOICES[name]![v] ?? v}
+          </option>
+        ))}
+      </select>
+    );
+  } else if (name === "beneficial_owners") {
+    input = (
+      <textarea
+        {...common}
+        rows={3}
+        value={value}
+        placeholder={"Lucía Martínez, 52123456, 60\nAndrés Rojas, 79123456, 40"}
+        onChange={(e) => onChange(e.target.value)}
+      />
     );
   } else if (name === "id_type") {
     input = (
@@ -258,13 +315,22 @@ function Field({
   }
 
   const nit = name === "organization.registration_number" && value ? checkNit(value) : undefined;
-  const wide = ["organization.registered_address", "stellar_treasury", "organization.shareholder_name", "organization.name"].includes(name);
+  const wide = [
+    "organization.registered_address",
+    "stellar_treasury",
+    "organization.shareholder_name",
+    "organization.name",
+    "beneficial_owners",
+    "funds_origin_detail",
+    "pep_role",
+    "pep",
+  ].includes(name);
 
   return (
     <div className={`field ${wide ? "field--wide" : ""} ${message ? "is-bad" : ""}`}>
       <label htmlFor={id} className="field__label">
         {label}
-        {spec.optional && <span className="field__opt"> (opcional)</span>}
+        {spec.optional && !CONDITIONAL.includes(name) && <span className="field__opt"> (opcional)</span>}
       </label>
       {input}
       {hint && (
@@ -281,7 +347,9 @@ function Field({
               : "Escribe el número y el dígito, por ejemplo 900123456-8."}
         </p>
       )}
-      {provided && !message && <p className="field__hint">Ya lo enviaste. Escribe de nuevo solo si quieres cambiarlo.</p>}
+      {provided && !message && (
+        <p className="field__hint">Ya lo enviaste. Escribe de nuevo solo si quieres cambiarlo.</p>
+      )}
       {message && (
         <p id={`${id}-msg`} className="field__msg">
           {message}

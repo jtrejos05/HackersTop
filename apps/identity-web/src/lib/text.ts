@@ -20,7 +20,12 @@ export const FIELD_LABELS: Record<string, string> = {
   "organization.website": "Sitio web",
   stellar_treasury: "Tesorería en Stellar",
   "organization.director_name": "Representante legal",
-  "organization.shareholder_name": "Junta directiva o beneficiarios finales",
+  "organization.shareholder_name": "Junta directiva",
+  beneficial_owners: "Beneficiarios finales",
+  funds_origin: "Origen de los fondos",
+  funds_origin_detail: "Cuéntanos el origen",
+  pep: "¿Persona expuesta políticamente (PEP)?",
+  pep_role: "Cargo público y fechas",
   "organization.photo_incorporation_doc": "Certificado de existencia y representación legal",
   "organization.photo_proof_address": "Soporte de la dirección",
 };
@@ -31,7 +36,46 @@ export const FIELD_HINTS: Record<string, string> = {
     "La dirección C… de la tesorería de la fundación. Si tu cuenta la administra, también quedará verificada y los donantes podrán comprobarla.",
   "organization.photo_incorporation_doc": "Expedido por la Cámara de Comercio hace menos de 30 días.",
   photo_proof_residence: "Opcional.",
+  beneficial_owners:
+    "Quienes tienen el 5 % o más o controlan la fundación (DIAN, Resolución 164 de 2021). Uno por línea: nombre, cédula, porcentaje.",
+  pep: "Si ejerces o ejerciste en los últimos años un cargo público de alto nivel, o eres familiar o socio cercano de quien lo hace (Decreto 830 de 2021).",
 };
+
+/** Spanish labels of the choices the verifier offers. */
+export const CHOICES: Record<string, Record<string, string>> = {
+  funds_origin: {
+    salary: "Salario",
+    fees: "Honorarios",
+    business: "Actividad comercial o empresarial",
+    savings: "Ahorros",
+    pension: "Pensión",
+    inheritance: "Herencia",
+    asset_sale: "Venta de bienes",
+    donations: "Donaciones recibidas",
+    international_cooperation: "Cooperación internacional",
+    public_funds: "Recursos públicos",
+    investments: "Rendimientos de inversiones",
+    other: "Otro",
+  },
+  pep: { no: "No", yes: "Sí" },
+};
+
+/** Why the verifier rated a file as it did, in the officer's words. */
+export function riskReason(code: string): string {
+  const [what, detail] = code.split(":");
+  return (
+    {
+      sanctions_match: "coincide con una lista restrictiva",
+      watchlist_match: "coincide con la lista interna del verificador",
+      pep: "persona expuesta políticamente",
+      high_risk_country: `país de alto riesgo según el GAFI (${detail})`,
+      funds_origin_other: "origen de fondos poco común",
+      funds_origin_public: "maneja recursos públicos",
+    }[what!] ?? code
+  );
+}
+
+export const RISK_LEVELS: Record<string, string> = { low: "bajo", medium: "medio", high: "alto" };
 
 export const ID_TYPES: Record<string, string> = {
   cedula_ciudadania: "Cédula de ciudadanía",
@@ -64,6 +108,13 @@ const ERRORS: [RegExp, string][] = [
   [/registration number/, "Ese número de registro no es válido."],
   [/contract id|C\.\.\./i, "Debe ser la dirección de un contrato (empieza por C)."],
   [/https?|website|URL/i, "Usa una dirección web completa, por ejemplo https://fundacion.org."],
+  [/Describe the origin/, "Cuéntanos de dónde vienen los fondos."],
+  [/public office/, "Escribe el cargo y las fechas."],
+  [/name, id number, percentage/, "Escribe cada beneficiario así: nombre, cédula, porcentaje."],
+  [/more than 100/, "Los porcentajes suman más de 100."],
+  [/between 0 and 100/, "Cada porcentaje debe estar entre 0 y 100."],
+  [/at least one beneficial owner/, "Escribe al menos un beneficiario final."],
+  [/Use one of/, "Elige una opción de la lista."],
 ];
 
 export function fieldError(message: string): string {

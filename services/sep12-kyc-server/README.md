@@ -14,10 +14,13 @@ leaves this server.
 | SEP-12 | `PUT /customer` | Sends fields (JSON, form or multipart for documents); automatic checks run at once. New data on an accepted file revokes its attestations (`updated`) and sends it back to review |
 | SEP-12 | `PUT /customer/callback` | Status changes are POSTed to an https URL, signed with `SIGNING_KEY` |
 | SEP-12 | `DELETE /customer/:account` | Erases the data and revokes the attestations (`erased`) |
+| Customer | `GET /customer/certificate` | The account's own name and id from its accepted file, for its donation certificate (not part of SEP-12) |
 | Public | `GET /identity/:address` | Whether an account or treasury is verified on chain (`kyc`, `kyb`) |
 | Officers | `GET /admin/me` | The signed-in officer's name, how many approvals a file needs, and the sanctions lists in use |
-| Officers | `GET /admin/customers?status=PROCESSING` | Review queue, with field errors, sanctions and watchlist warnings, and approvals so far |
-| Officers | `GET /admin/customers/:id/files/:field` | Uploaded document |
+| Officers | `GET /admin/customers?status=PROCESSING` | Review queue: name, type, number of alerts, risk level and approvals so far. No other personal data |
+| Officers | `GET /admin/customers/:id` | Opens a file: fields, field errors, warnings, risk, consent. Logged |
+| Officers | `GET /admin/customers/:id/access` | Who opened the file, its documents or its evidence, and every decision; `chain_intact` |
+| Officers | `GET /admin/customers/:id/files/:field` | Uploaded document. Logged |
 | Officers | `POST /admin/customers/:id/decision` | `{"decision":"ACCEPTED"}` approves; the last approval needed attests on chain. `REJECTED` with a `message` |
 | Officers | `POST /admin/customers/:id/revoke` | `{"reason":"fraud"}` revokes on chain |
 | Officers | `GET /admin/customers/:id/evidence` | The sealed record behind `evidence_hash`, for auditors |
@@ -62,6 +65,36 @@ Automatic checks reject what is plainly wrong; they never accept anyone on their
   ignoring case, accents and extra spaces. In Colombia, SARLAFT procedures still apply on top.
 - KYB with `stellar_treasury`: on acceptance the server reads `role(account)` from the treasury
   and attests it only if the authenticated account is one of its admins.
+
+## Due diligence
+
+What a Colombian onboarding asks for under SARLAFT, on top of the checks above.
+
+- **Declarations.** Every type asks for `funds_origin` (origen de fondos, with
+  `funds_origin_detail` when it is `other`), `pep` (persona expuesta políticamente, Decreto 830
+  de 2021; for a foundation, whether any of its people is one), with `pep_role` when it is
+  `yes`, and `data_consent`, the version of the data processing authorization the customer
+  accepted (Ley 1581 de 2012, currently `ley1581-2026-12`). The server records when it was given.
+- **Beneficial owners.** `organization` types ask for `beneficial_owners` (beneficiarios
+  finales, Resolución DIAN 164 de 2021): one per line as `name, id number, percentage`, adding up
+  to 100 % or less. Each owner is screened against the sanctions lists by name and by cédula.
+- **Risk rating** (`src/risk.ts`). High: a sanctions or watchlist match, a PEP, or a country on
+  FATF's call-for-action list. Medium: funds of `other` or public origin. Low otherwise. A
+  high-risk file needs enhanced due diligence: at a basic level it goes back to `NEEDS_INFO` with
+  "This profile needs enhanced verification", without saying why (no tipping off), and officers
+  cannot accept it. The sealed record keeps the rating, its reasons and the consent.
+- **Access log** (`src/audit.ts`). Opening a file, viewing a document or the evidence, and every
+  decision append a line to `DATA_DIR/access.log` with the officer, the action and the file id,
+  never personal data. Each line carries the hash of the previous one, so a deleted or edited
+  line shows: `GET /admin/customers/:id/access` returns `chain_intact: false`.
+
+**Background checks by cédula.** No Colombian authority offers a public API for them, so the
+server does not automate them; the web app links the officer to the official sources to consult
+by hand (Procuraduría, which includes criminal and fiscal disqualifications; Registro Nacional de
+Medidas Correctivas; Función Pública's PEP list; Rama Judicial by name). Police judicial records
+are left out on purpose: their terms limit the query to the data subject. Commercial providers
+(Verifik, Truora) offer these checks by API under contract; they would plug in next to the
+sanctions screening, with the customer's authorization, which `data_consent` already records.
 
 ## Run
 

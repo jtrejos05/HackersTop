@@ -105,14 +105,23 @@ Cada run de CI publica los hashes en su resumen.
 - **¿Esta fundación es real?** Cualquiera pega una dirección y ve su constancia leída de la
   cadena, con un sello. También puede comparar el NIT de la fundación con la huella registrada.
 - **Donar.** El donante crea una cuenta de prueba, entra con SEP-10 y envía su expediente
-  SEP-12. Si intenta donar antes de verificarse, ve el rechazo del contrato. Cuando lo aprueban,
-  dona y recibe el enlace de su transacción.
+  SEP-12, con su declaración de origen de fondos, si es persona expuesta políticamente (PEP) y
+  la autorización de datos de la Ley 1581, que queda registrada con su fecha. Si intenta donar
+  antes de verificarse, ve el rechazo del contrato. Cuando lo aprueban, dona, recibe el enlace
+  de su transacción y su certificado de donación (artículo 125-2 del Estatuto Tributario).
+  Una fundación declara además sus beneficiarios finales (DIAN, Resolución 164 de 2021), que
+  también se cruzan con las listas.
 - **Revisión.** Los oficiales de cumplimiento ven la cola de expedientes y las alertas de listas
   restrictivas: cada expediente se cruza con la Lista Clinton (OFAC SDN) y la lista consolidada de
   la ONU (18,726 registros, por nombre y por cédula o NIT colombianos; prueba con
   "Salvatore Mancuso"). Los datos de cada expediente se guardan cifrados (AES-256-GCM). Cada expediente necesita la aprobación de dos oficiales distintos (cuatro ojos);
   con la segunda, el verificador firma la constancia en testnet. Uno solo basta para rechazar o
-  revocar.
+  revocar. Cada expediente tiene un nivel de riesgo (bajo, medio, alto): uno alto, como un PEP o
+  una coincidencia en listas, solo se aprueba con verificación reforzada, sin decirle a la persona
+  por qué. La cola no muestra datos personales; abrir un expediente, ver un documento y decidir
+  queda en un registro de accesos encadenado con hashes. Para antecedentes por cédula, que no
+  tienen API pública, el oficial tiene enlaces a la Procuraduría, el RNMC, la lista PEP de Función
+  Pública y la Rama Judicial.
 
 ```bash
 scripts/demo-identity.sh   # una vez: crea y acredita al verificador (Stellar CLI 27)
