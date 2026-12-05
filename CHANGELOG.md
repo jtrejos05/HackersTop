@@ -28,6 +28,17 @@ All notable changes to this project are documented here. The format follows
 - `services/sep12-kyc-server`: screening against OFAC SDN and the UN consolidated list, from a
   dated snapshot (`sanctions/`, `npm run sanctions:update`), by name and by Colombian cédula or
   NIT; the evidence record names the lists and their dates (`screened_against`).
+- `services/sep12-kyc-server`: due diligence. Declarations of origin of funds and PEP status,
+  a versioned data processing authorization recorded with its date, beneficial owners for
+  foundations (screened by name and cédula), a risk rating that sends high-risk files to
+  enhanced verification without telling the customer why, and a hash-chained access log of who
+  opened which file. The review queue no longer carries personal data
+  (`GET /admin/customers/:id` opens a file). The evidence record adds `risk` and `consent`.
+  `GET /customer/certificate` for the donation certificate.
+- `apps/identity-web`: the form asks for the declarations and beneficial owners and moves a
+  high-risk donor to enhanced verification; the review shows the risk, the beneficial owners,
+  links to Colombian official sources and the access log; donors get a donation certificate
+  (art. 125-2 Estatuto Tributario) for each donation.
 - `services/sep12-kyc-server`: customer records and uploads are encrypted at rest with
   AES-256-GCM under `DATA_KEY` (new, required); tampered or foreign data is refused.
 - `services/sep12-kyc-server`: four eyes. A file is attested only after `APPROVALS` (default 2)

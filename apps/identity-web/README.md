@@ -35,9 +35,13 @@ ejecuta `npm run dev` (http://localhost:5173, que pasa la API al puerto 8642).
    como Ana Gómez (`demo-oficial`) y aprueba: el expediente sigue en revisión, porque necesita
    dos oficiales. Pulsa «Entrar como otro oficial», entra como Luis Pérez (`demo-oficial-2`) y
    aprueba: ahora sí se firma la constancia en Stellar. Para ver la alerta de lista restrictiva,
-   usa el nombre "Salvatore Mancuso", que está en la Lista Clinton (OFAC SDN).
+   usa el nombre "Salvatore Mancuso", que está en la Lista Clinton (OFAC SDN). Para ver la
+   debida diligencia reforzada, responde «Sí» en «¿Persona expuesta políticamente?»: el
+   formulario pasa a verificación reforzada y pide el documento; en la revisión el expediente
+   aparece con riesgo alto, enlaces a fuentes oficiales y el registro de quién lo abrió.
 4. De vuelta en `#/donar`, la página avanza sola y muestra tu constancia. Dona 10 XLM y abre la
-   transacción en el explorador.
+   transacción en el explorador. En «Tus certificados de donación», abre el certificado: lleva
+   tu nombre y cédula, la fundación verificada y la transacción, y se puede imprimir.
 5. En `#/revision`, revoca la constancia. En `#/`, pega tu dirección: aparece revocada.
 
 ## Notas

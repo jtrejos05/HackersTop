@@ -61,10 +61,15 @@ attestation.
 
 | `type` | Kind | Level | SEP-9 fields |
 |---|---|---|---|
-| `donor` | `Kyc` | 1 | `first_name`, `last_name`, `email_address`, `birth_date`, `address_country_code`, `id_type`, `id_number`, `id_country_code` |
+| `donor` | `Kyc` | 1 | `first_name`, `last_name`, `email_address`, `birth_date`, `address_country_code`, `id_type`, `id_number`, `id_country_code`, and the declarations |
 | `donor-enhanced` | `Kyc` | 2 | the above, plus `photo_id_front`, `photo_id_back` (and optionally `photo_proof_residence`) |
-| `organization` | `Kyb` | 1 | `organization.name`, `organization.registration_number`, `organization.address_country_code`, `organization.registered_address`, `organization.email`, optional `organization.website` and `stellar_treasury` |
+| `organization` | `Kyb` | 1 | `organization.name`, `organization.registration_number`, `organization.address_country_code`, `organization.registered_address`, `organization.email`, `beneficial_owners`, the declarations, optional `organization.website` and `stellar_treasury` |
 | `organization-enhanced` | `Kyb` | 2 | the above, plus `organization.director_name`, `organization.shareholder_name`, `organization.photo_incorporation_doc` |
+
+The declarations are `funds_origin` (and `funds_origin_detail`), `pep` (and `pep_role`) and
+`data_consent`; with `beneficial_owners` they are not SEP-9 fields either, and SEP-12 allows a
+server to ask for its own. A high-risk file (sanctions or watchlist match, PEP, FATF
+call-for-action country) is accepted only with an enhanced type.
 
 `stellar_treasury` is not a SEP-9 field: it names the `budget-treasury` contract (`C...`) of the
 organisation, which is attested too when the authenticated account is one of its admins.
@@ -188,7 +193,12 @@ name followed by the fields marked as topics; data is a map of the other fields.
 - An attestation reveals that an address was verified by a given verifier at a given level.
   Donors who need more privacy can donate through a treasury without a policy.
 - `GET /customer` never echoes submitted values, only which fields were received and their
-  status.
+  status. `GET /customer/certificate` returns the account's own name and id, for its donation
+  certificate.
+- The customer's authorization (Ley 1581) is recorded with its version and date, and sealed in
+  the evidence record.
+- The review queue shows no personal data; every opening of a file, view of a document or of the
+  evidence, and every decision is recorded in a hash-chained access log the officers can read.
 
 ## Changelog
 
@@ -196,3 +206,6 @@ name followed by the fields marked as topics; data is a map of the other fields.
 - **Draft 2 (2026-12-05):** a verifier can no longer replace another verifier's revoked
   attestation (`revoked_by_council`, `RevokedByAnotherVerifier`); the reference verifier attests
   only after two officers approve.
+- **Draft 3 (2026-12-05):** declarations (origin of funds, PEP, data authorization), beneficial
+  owners, risk rating with enhanced due diligence, access log; the evidence record carries
+  `risk` and `consent`.
