@@ -29,7 +29,11 @@ sabe una fundación quién le dona, y cómo sabe un donante que la fundación es
    entra como `demo-oficial` y aprueba, pulsa «Entrar como otro oficial», entra como
    `demo-oficial-2` y aprueba: la constancia queda en Stellar. Vuelve a «Donar» y dona. Su
    [`stellar.toml`](https://constancia.rodion.com.co/.well-known/stellar.toml) anuncia SEP-10 y
-   SEP-12. Las transacciones de la demo también están en
+   SEP-12. El verificador acreditado en `identity-registry` apunta a ese mismo dominio
+   ([propuesta](https://stellar.expert/explorer/testnet/tx/fdf66b6eae6a3eaf3a6da168fd4b8a829c5ebf4c2ace5e7fe7c5338df74e4de5)
+   y [aprobación](https://stellar.expert/explorer/testnet/tx/9d78c3c9dca77f99692a97d6f922118f27d564218118b59b1f6000b494db15b5)
+   del consejo), así que cualquiera puede ir de la constancia en cadena al verificador que la
+   firmó. Las transacciones de la demo también están en
    [En testnet, verificable ya](#en-testnet-verificable-ya), con enlaces al explorador.
 2. **Con Node.js 20 o más, desde la terminal** (consulta pública en cadena, sin cuenta ni llaves):
    ver [Pruébalo desde la terminal](#pruébalo-desde-la-terminal).
@@ -187,9 +191,8 @@ nuevos: `scripts/demo-identity.sh` (Stellar CLI 27). Las pruebas: `make test` (c
   hash en testnet sería el siguiente paso.
 - **Los oficiales entran con tokens fijos**, sin SEP-10 ni segundo factor. En producción
   entrarían con su propia cuenta y MFA.
-- **El dominio del verificador en testnet es de ejemplo** (`kyc.example.org` en
-  `deployments/testnet.json`): hasta tener la demo publicada, su `stellar.toml` no se puede
-  consultar desde ese dominio.
+- **La demo publicada es una sola instancia en un VPS**, sin alta disponibilidad, y la usa
+  cualquiera con los tokens de oficial de demostración: no subas datos reales.
 - **Antecedentes por cédula:** sin token de Verifik, los resultados son simulados y la app lo dice.
 
 ## Proof of Spend

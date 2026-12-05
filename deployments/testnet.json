@@ -60,8 +60,13 @@
           "kyc": true,
           "kyb": true,
           "max_level": 2,
-          "home_domain": "kyc.example.org"
+          "home_domain": "constancia.rodion.com.co"
         }
+      },
+      "home_domain_updated": {
+        "proposal": "https://stellar.expert/explorer/testnet/tx/fdf66b6eae6a3eaf3a6da168fd4b8a829c5ebf4c2ace5e7fe7c5338df74e4de5",
+        "approval": "https://stellar.expert/explorer/testnet/tx/9d78c3c9dca77f99692a97d6f922118f27d564218118b59b1f6000b494db15b5",
+        "date": "2026-12-05"
       },
       "event_schema": "identity-registry/1",
       "build_verified": true,
