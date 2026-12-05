@@ -64,7 +64,13 @@
         }
       },
       "event_schema": "identity-registry/1",
-      "build_verified": false,
+      "build_verified": true,
+      "build_check": {
+        "ci_run": "https://github.com/jtrejos05/HackersTop/actions/runs/47487352259",
+        "ci_artifact": "wasm/identity_registry.wasm",
+        "result": "The WASM that CI built from ff0d09c (contracts unchanged since b47b030) has the same SHA-256 as the code installed on testnet.",
+        "how": "stellar contract fetch --id <contract_id> --network testnet -o deployed.wasm && sha256sum deployed.wasm"
+      },
       "purpose": "Demo registry of scripts/demo-identity.sh. Council, verifier and subjects are throwaway testnet identities.",
       "evidence": {
         "how": "npm run e2e:testnet in services/sep12-kyc-server (SEP-10, SEP-12, approval by two officers, on-chain attestation), run on 2026-12-05",
@@ -97,9 +103,9 @@
       "foundation_nit": "900123456-8 (demo, made up)",
       "build_verified": true,
       "build_check": {
-        "ci_run": "https://github.com/jtrejos05/HackersTop/actions/runs/47245186753",
+        "ci_run": "https://github.com/jtrejos05/HackersTop/actions/runs/47487352259",
         "ci_artifact": "wasm/budget_treasury.wasm",
-        "result": "budget-treasury is unchanged since f893074: the WASM that CI built from main (a2af8ca) has the same SHA-256 as the code installed on testnet.",
+        "result": "The WASM that CI built from ff0d09c has the same SHA-256 as the code installed on testnet.",
         "how": "stellar contract fetch --id <contract_id> --network testnet -o deployed.wasm && sha256sum deployed.wasm"
       },
       "purpose": "Demo treasury of a foundation that accepts only verified donors and pays only verified payees (scripts/demo-identity.sh).",

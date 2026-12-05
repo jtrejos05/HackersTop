@@ -87,7 +87,7 @@ el oficial [revoca](https://stellar.expert/explorer/testnet/tx/f15a61454b4e92b66
 y vuelve a ser rechazado (`#17`).
 
 **El código desplegado es el de este repositorio.** El WASM que compila el CI
-([run 47245186753](https://github.com/jtrejos05/HackersTop/actions/runs/47245186753), artefacto
+([run 47487352259](https://github.com/jtrejos05/HackersTop/actions/runs/47487352259), artefacto
 `wasm`) tiene el mismo SHA-256 que el instalado en testnet: `4d2586c8…88c2` (`identity-registry`)
 y `efda868e…b406` (`budget-treasury`). Para comprobarlo:
 
