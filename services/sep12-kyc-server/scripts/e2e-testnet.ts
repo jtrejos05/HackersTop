@@ -36,6 +36,7 @@ import {
 import request from "supertest";
 
 import { loadConfig } from "../src/config.js";
+import { CONSENT_VERSION } from "../src/fields.js";
 import { SorobanRegistry } from "../src/registry.js";
 import { createApp } from "../src/server.js";
 import { Store } from "../src/store.js";
@@ -147,6 +148,9 @@ async function main() {
       id_type: "cedula_ciudadania",
       id_number: String(randomInt(1_000_000_000, 1_999_999_999)),
       id_country_code: "COL",
+      funds_origin: "salary",
+      pep: "no",
+      data_consent: CONSENT_VERSION,
     })
     .expect(202);
   const id = put.body.id as string;

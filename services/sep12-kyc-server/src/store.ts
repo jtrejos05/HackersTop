@@ -12,6 +12,8 @@ import { join } from "node:path";
 
 import { sha256Hex, type EvidenceRecord } from "./attestation.js";
 import type { Kind } from "./fields.js";
+import type { Risk } from "./risk.js";
+import { AccessLog } from "./audit.js";
 import type { Vault } from "./vault.js";
 
 /** SEP-12 customer status. */
@@ -57,6 +59,10 @@ export interface Customer {
   updatedAt: string;
   decidedAt?: string;
   decidedBy?: string;
+  /** When the customer accepted which version of the data processing authorization. */
+  consent?: { version: string; at: string };
+  /** Risk rating from the last automatic checks. */
+  risk?: Risk;
   /** Approvals of the current review; cleared whenever the data changes. */
   approvals?: Approval[];
   evidence?: EvidenceRecord;
@@ -67,6 +73,8 @@ export class Store {
   private customers = new Map<string, Customer>();
   private readonly file: string;
   private readonly filesDir: string;
+  /** Who accessed which file; see audit.ts. */
+  readonly access: AccessLog;
 
   constructor(
     dir: string,
@@ -75,6 +83,7 @@ export class Store {
     this.file = join(dir, "customers.sealed");
     this.filesDir = join(dir, "files");
     mkdirSync(this.filesDir, { recursive: true });
+    this.access = new AccessLog(dir);
     if (existsSync(join(dir, "customers.json"))) {
       throw new Error(`${dir}/customers.json holds unencrypted personal data; move it away and start again`);
     }

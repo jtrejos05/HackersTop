@@ -9,6 +9,7 @@ import request from "supertest";
 
 import { kybSubjectRef } from "../src/attestation.js";
 import { loadConfig, parseOfficers } from "../src/config.js";
+import { CONSENT_VERSION } from "../src/fields.js";
 import { DryRunRegistry, type Claim } from "../src/registry.js";
 import { createApp } from "../src/server.js";
 import { Store } from "../src/store.js";
@@ -18,7 +19,11 @@ const DATA_KEY = "11".repeat(32);
 const OFFICER = "Bearer officer-token";
 const SECOND_OFFICER = "Bearer second-officer-token";
 
-function setup(treasuryAdmins: Record<string, string[]> = {}, registry = new DryRunRegistry(treasuryAdmins)) {
+function setup(
+  treasuryAdmins: Record<string, string[]> = {},
+  registry = new DryRunRegistry(treasuryAdmins),
+  dataDir = mkdtempSync(join(tmpdir(), "sep12-")),
+) {
   const config = loadConfig({
     SIGNING_SECRET: Keypair.random().secret(),
     JWT_SECRET: "jwt-secret",
@@ -26,7 +31,7 @@ function setup(treasuryAdmins: Record<string, string[]> = {}, registry = new Dry
     SUBJECT_HMAC_KEY: "subject-key",
     DATA_KEY: DATA_KEY,
     HOME_DOMAIN: "kyc.test",
-    DATA_DIR: mkdtempSync(join(tmpdir(), "sep12-")),
+    DATA_DIR: dataDir,
     WATCHLIST: "pablo escobar",
   });
   const app = createApp({ config, store: new Store(config.dataDir, new Vault(config.dataKey)), registry });
@@ -50,6 +55,11 @@ async function approveTwice(app: App, id: string, status = 200) {
     .expect(status);
 }
 
+/** A file as the officers see it once they open it (and the access log records it). */
+async function detail(app: App, id: string, officer = OFFICER) {
+  return (await request(app).get(`/admin/customers/${id}`).set("Authorization", officer).expect(200)).body;
+}
+
 /** SEP-10: fetch a challenge, sign it with the account's key, get a token. */
 async function login(app: App, kp: Keypair): Promise<string> {
   const challenge = await request(app).get("/auth").query({ account: kp.publicKey() }).expect(200);
@@ -68,6 +78,9 @@ const donorFields = {
   id_type: "cedula_ciudadania",
   id_number: "1020304050",
   id_country_code: "COL",
+  funds_origin: "salary",
+  pep: "no",
+  data_consent: CONSENT_VERSION,
 };
 
 const foundationFields = {
@@ -77,6 +90,10 @@ const foundationFields = {
   "organization.address_country_code": "COL",
   "organization.registered_address": "Calle 1 # 2-3, Bogotá",
   "organization.email": "info@fundacion.example",
+  beneficial_owners: "Lucía Martínez, 52123456, 60; Andrés Rojas, 79123456, 40",
+  funds_origin: "donations",
+  pep: "no",
+  data_consent: CONSENT_VERSION,
 };
 
 test("a donor goes from NEEDS_INFO to an attestation on chain", async () => {
@@ -182,6 +199,8 @@ test("enhanced KYC needs the identity document files", async () => {
   let res = await request(app).get("/customer").set(auth).query({ type: "donor-enhanced" }).expect(200);
   assert.equal(res.body.status, "NEEDS_INFO");
   assert.deepEqual(Object.keys(res.body.fields).sort(), [
+    "funds_origin_detail",
+    "pep_role",
     "photo_id_back",
     "photo_id_front",
     "photo_proof_residence",
@@ -206,34 +225,66 @@ test("watchlist matches are flagged for the officer", async () => {
     .send({ ...donorFields, first_name: "Pablo", last_name: "Escobar" })
     .expect(202);
   const list = await request(app).get("/admin/customers").set("Authorization", OFFICER).expect(200);
-  assert.deepEqual(list.body[0].warnings, ["Watchlist match: pablo escobar"]);
+  assert.deepEqual((await detail(app, list.body[0].id)).warnings, ["Watchlist match: pablo escobar"]);
 });
 
 test("the sanctions lists flag a listed person by name or by cédula, and the evidence names the lists", async () => {
   const { app } = setup();
+  const auths = new Map<string, Record<string, string>>();
   const put = async (fields: Record<string, string>) => {
     const auth = { Authorization: `Bearer ${await login(app, Keypair.random())}` };
-    return (await request(app).put("/customer").set(auth).send({ ...donorFields, ...fields }).expect(202)).body.id;
+    const id = (await request(app).put("/customer").set(auth).send({ ...donorFields, ...fields }).expect(202)).body.id;
+    auths.set(id, auth);
+    return id as string;
   };
   // OFAC SDN 8158: MANCUSO GOMEZ, Salvatore, Cedula No. 6892624 (Colombia).
   const byName = await put({ first_name: "Salvatore", last_name: "Mancuso" });
   const byId = await put({ first_name: "Juan", last_name: "Nadie", id_number: "6892624" });
   const clean = await put({});
-  const list = await request(app).get("/admin/customers").set("Authorization", OFFICER).expect(200);
-  const warnings = (id: string) => list.body.find((c: { id: string }) => c.id === id).warnings as string[];
-  assert.match(warnings(byName).join(), /OFAC SDN 8158 .*MANCUSO GOMEZ, Salvatore.* by name/);
-  assert.match(warnings(byId).join(), /OFAC SDN 8158 .* by cédula/);
-  assert.deepEqual(warnings(clean), []);
+  const warnings = async (id: string) => (await detail(app, id)).warnings as string[];
+  assert.match((await warnings(byName)).join(), /OFAC SDN 8158 .*MANCUSO GOMEZ, Salvatore.* by name/);
+  assert.match((await warnings(byId)).join(), /OFAC SDN 8158 .* by cédula/);
+  assert.deepEqual(await warnings(clean), []);
 
-  await approveTwice(app, byName);
+  // A match is high risk: the basic file waits for enhanced verification, and
+  // the customer is not told why (no tipping off).
+  const view = await request(app).get("/customer").set(auths.get(byName)!).expect(200);
+  assert.equal(view.body.status, "NEEDS_INFO");
+  assert.match(view.body.message, /enhanced verification/);
+  assert.doesNotMatch(JSON.stringify(view.body), /sanction|OFAC|watchlist/i);
+
+  // With documents, the officers review it with the alert in front of them.
+  const enhanced = (
+    await request(app)
+      .put("/customer")
+      .set(auths.get(byName)!)
+      .field("type", "donor-enhanced")
+      .field("first_name", "Salvatore")
+      .field("last_name", "Mancuso")
+      .field("email_address", "x@example.org")
+      .field("birth_date", "1964-08-17")
+      .field("address_country_code", "COL")
+      .field("id_type", "cedula_ciudadania")
+      .field("id_number", "1020304050")
+      .field("id_country_code", "COL")
+      .field("funds_origin", "salary")
+      .field("pep", "no")
+      .field("data_consent", CONSENT_VERSION)
+      .attach("photo_id_front", Buffer.from("front"), "front.jpg")
+      .attach("photo_id_back", Buffer.from("back"), "back.jpg")
+      .expect(202)
+  ).body.id;
+  assert.equal((await detail(app, enhanced)).status, "PROCESSING");
+  await approveTwice(app, enhanced);
   const evidence = await request(app)
-    .get(`/admin/customers/${byName}/evidence`)
+    .get(`/admin/customers/${enhanced}/evidence`)
     .set("Authorization", OFFICER)
     .expect(200);
   assert.deepEqual(
     evidence.body.record.screened_against.map((s: { list: string }) => s.list),
     ["OFAC SDN", "UN"],
   );
+  assert.deepEqual(evidence.body.record.risk, { level: "high", reasons: ["sanctions_match"] });
   assert.match(evidence.body.record.screened_against[0].published, /^\d{4}-\d{2}-\d{2}$/);
 });
 
@@ -536,8 +587,7 @@ test("if the treasury cannot be attested, the representative's attestation is wi
 
   assert.equal(await registry.status(rep.publicKey(), "Kyb"), "Revoked");
   assert.deepEqual(registry.calls, [`attest ${rep.publicKey()} Kyb 1`, `revoke ${rep.publicKey()} Kyb aborted`]);
-  const list = await request(app).get("/admin/customers").set("Authorization", OFFICER).expect(200);
-  const c = list.body.find((x: { id: string }) => x.id === res.body.id);
+  const c = await detail(app, res.body.id);
   assert.equal(c.status, "PROCESSING", "the file stays in review, to be accepted again");
   assert.equal(c.attestations.length, 1);
   assert.equal(c.attestations[0].revoked.reason, "aborted");
@@ -546,4 +596,125 @@ test("if the treasury cannot be attested, the representative's attestation is wi
     ["Ana Officer"],
     "the failed approval is not kept",
   );
+});
+
+test("the declarations are checked: origin of funds, PEP and the data authorization", async () => {
+  const { app } = setup();
+  const auth = { Authorization: `Bearer ${await login(app, Keypair.random())}` };
+  await request(app)
+    .put("/customer")
+    .set(auth)
+    .send({ ...donorFields, funds_origin: "other", pep: "yes", data_consent: "old-version" })
+    .expect(202);
+  const res = await request(app).get("/customer").set(auth).expect(200);
+  assert.equal(res.body.status, "NEEDS_INFO");
+  assert.match(res.body.fields.funds_origin_detail.description, /required when funds_origin is other/);
+  const errors = Object.fromEntries(
+    Object.entries(res.body.provided_fields as Record<string, { error?: string }>).map(([k, f]) => [k, f.error]),
+  );
+  assert.match(errors.data_consent!, /ley1581/);
+  const list = await request(app).get("/admin/customers").set("Authorization", OFFICER).expect(200);
+  const c = await detail(app, list.body[0].id);
+  assert.match(c.field_errors.funds_origin_detail, /Describe/);
+  assert.match(c.field_errors.pep_role, /public office/);
+  assert.equal(c.consent, undefined, "an outdated authorization is not recorded");
+});
+
+test("a PEP is high risk: enhanced verification first, and the evidence keeps the declarations and the consent", async () => {
+  const { app } = setup();
+  const donor = Keypair.random();
+  const auth = { Authorization: `Bearer ${await login(app, donor)}` };
+  const pep = { ...donorFields, pep: "yes", pep_role: "Concejal de Bogotá, 2020-2023" };
+  const basic = (await request(app).put("/customer").set(auth).send(pep).expect(202)).body.id;
+  assert.equal((await detail(app, basic)).risk.level, "high");
+  assert.equal((await request(app).get("/customer").set(auth).expect(200)).body.status, "NEEDS_INFO");
+  // Even if an officer tries, a high-risk file is not accepted at the basic level.
+  await request(app)
+    .post(`/admin/customers/${basic}/decision`)
+    .set("Authorization", OFFICER)
+    .send({ decision: "ACCEPTED" })
+    .expect(409);
+
+  let req = request(app).put("/customer").set(auth).field("type", "donor-enhanced");
+  for (const [k, v] of Object.entries(pep)) req = req.field(k, v);
+  const enhanced = (
+    await req.attach("photo_id_front", Buffer.from("f"), "f.jpg").attach("photo_id_back", Buffer.from("b"), "b.jpg").expect(202)
+  ).body.id;
+  await approveTwice(app, enhanced);
+  const { record } = (
+    await request(app).get(`/admin/customers/${enhanced}/evidence`).set("Authorization", OFFICER).expect(200)
+  ).body;
+  assert.deepEqual(record.risk, { level: "high", reasons: ["pep"] });
+  assert.equal(record.fields.pep_role, "Concejal de Bogotá, 2020-2023");
+  assert.equal(record.fields.funds_origin, "salary");
+  assert.equal(record.consent.version, CONSENT_VERSION);
+  assert.ok(Date.parse(record.consent.at) <= Date.now());
+});
+
+test("beneficial owners are required for a foundation, parsed, and screened by cédula", async () => {
+  const { app } = setup();
+  const auth = { Authorization: `Bearer ${await login(app, Keypair.random())}` };
+  const put = (beneficial_owners: string) =>
+    request(app).put("/customer").set(auth).send({ ...foundationFields, beneficial_owners }).expect(202);
+  const errorOf = async () => {
+    const list = await request(app).get("/admin/customers").set("Authorization", OFFICER).expect(200);
+    return (await detail(app, list.body[0].id)).field_errors.beneficial_owners as string | undefined;
+  };
+  await put("Lucía Martínez 60");
+  assert.match((await errorOf())!, /name, id number, percentage/);
+  await put("Lucía Martínez, 52123456, 70; Andrés Rojas, 79123456, 40");
+  assert.match((await errorOf())!, /more than 100/);
+  // OFAC SDN 8158 by cédula, hidden among the owners.
+  await put("Lucía Martínez, 52123456, 60; Otro Socio, 6.892.624, 40");
+  assert.equal(await errorOf(), undefined);
+  const list = await request(app).get("/admin/customers").set("Authorization", OFFICER).expect(200);
+  const c = await detail(app, list.body[0].id);
+  assert.match(c.warnings.join(), /OFAC SDN 8158 .* by cédula/);
+  assert.equal(c.risk.level, "high");
+});
+
+test("the queue shows no personal data, and every opening and decision lands in a hash-chained access log", async () => {
+  const { app, dataDir } = setup();
+  const auth = { Authorization: `Bearer ${await login(app, Keypair.random())}` };
+  const { body } = await request(app).put("/customer").set(auth).send(donorFields).expect(202);
+
+  const list = await request(app).get("/admin/customers").set("Authorization", OFFICER).expect(200);
+  assert.deepEqual(Object.keys(list.body[0]).sort(), [
+    "alerts",
+    "approvals",
+    "created_at",
+    "id",
+    "name",
+    "risk",
+    "status",
+    "type",
+    "updated_at",
+  ]);
+  assert.ok(!JSON.stringify(list.body).includes("1020304050"));
+
+  await detail(app, body.id);
+  await detail(app, body.id, SECOND_OFFICER);
+  await approveTwice(app, body.id);
+  await request(app).get(`/admin/customers/${body.id}/evidence`).set("Authorization", OFFICER).expect(200);
+
+  let access = await request(app).get(`/admin/customers/${body.id}/access`).set("Authorization", OFFICER).expect(200);
+  assert.deepEqual(
+    access.body.entries.map((e: { by: string; action: string; detail?: string }) => [e.by, e.action, e.detail]),
+    [
+      ["Ana Officer", "view", undefined],
+      ["Luis Officer", "view", undefined],
+      ["Ana Officer", "approve", "PROCESSING"],
+      ["Luis Officer", "approve", "ACCEPTED"],
+      ["Ana Officer", "view_evidence", undefined],
+    ],
+  );
+  assert.equal(access.body.chain_intact, true);
+  assert.ok(!readFileSync(join(dataDir, "access.log"), "utf8").includes("Gómez"));
+
+  // Editing one entry breaks the chain, and the server says so.
+  const log = readFileSync(join(dataDir, "access.log"), "utf8").replace('"by":"Luis Officer"', '"by":"Nadie"');
+  writeFileSync(join(dataDir, "access.log"), log);
+  const { app: reopened } = setup({}, undefined, dataDir);
+  access = await request(reopened).get(`/admin/customers/${body.id}/access`).set("Authorization", OFFICER).expect(200);
+  assert.equal(access.body.chain_intact, false);
 });

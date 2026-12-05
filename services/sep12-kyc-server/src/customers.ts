@@ -9,6 +9,7 @@ import type { Config } from "./config.js";
 import { customerType, type FieldSpec } from "./fields.js";
 import type { Registry } from "./registry.js";
 import type { Approval, Customer, OnChainAttestation, Store } from "./store.js";
+import { assessRisk } from "./risk.js";
 import { describeHit } from "./sanctions.js";
 import { screen, validateFields } from "./validation.js";
 
@@ -29,10 +30,18 @@ function provided(c: Customer, name: string): boolean {
 export function recompute(c: Customer, cfg: Config, today = new Date()): void {
   const t = customerType(c.type)!;
   c.fieldErrors = validateFields(c.fields, today);
-  c.warnings = [
-    ...cfg.sanctions.screen(c.fields).map(describeHit),
-    ...screen(c.fields, cfg.watchlist).map((n) => `Watchlist match: ${n}`),
-  ];
+  for (const [k, spec] of Object.entries(t.fields)) {
+    const v = c.fields[k];
+    if (spec.choices && v && !spec.choices.includes(v)) c.fieldErrors[k] = `Use one of: ${spec.choices.join(", ")}`;
+  }
+  const consent = c.fields.data_consent;
+  if (consent && !c.fieldErrors.data_consent && c.consent?.version !== consent) {
+    c.consent = { version: consent, at: today.toISOString() };
+  }
+  const hits = cfg.sanctions.screen(c.fields);
+  const watched = screen(c.fields, cfg.watchlist);
+  c.warnings = [...hits.map(describeHit), ...watched.map((n) => `Watchlist match: ${n}`)];
+  c.risk = assessRisk(c.fields, hits, watched);
   const missing = Object.entries(t.fields).filter(([k, f]) => !f.optional && !provided(c, k));
   if (missing.length > 0 || Object.keys(c.fieldErrors).length > 0) {
     c.status = "NEEDS_INFO";
@@ -40,6 +49,11 @@ export function recompute(c: Customer, cfg: Config, today = new Date()): void {
       Object.keys(c.fieldErrors).length > 0
         ? "Some fields were rejected; correct them and submit again"
         : undefined;
+  } else if (c.risk.level === "high" && t.level < 2) {
+    // Enhanced due diligence. The message never says why: telling a customer
+    // that they matched a sanctions list would tip them off.
+    c.status = "NEEDS_INFO";
+    c.message = `This profile needs enhanced verification: submit the ${c.type}-enhanced type, with documents`;
   } else {
     c.status = "PROCESSING";
     c.message = "Under review by a compliance officer";
@@ -119,6 +133,9 @@ export async function approve(
 ): Promise<void> {
   if (c.status !== "PROCESSING") throw new HttpError(409, `Customer is ${c.status}, not PROCESSING`);
   const approvals = c.approvals ?? [];
+  if (c.risk?.level === "high" && customerType(c.type)!.level < 2) {
+    throw new HttpError(409, "A high-risk file is only accepted at the enhanced level");
+  }
   if (approvals.some((a) => a.officer === officer)) {
     throw new HttpError(409, "You already approved this file; a different officer must approve it");
   }
@@ -157,6 +174,8 @@ async function accept(
     files: Object.fromEntries(Object.entries(c.files).map(([k, f]) => [k, f.sha256])),
     warnings: c.warnings,
     screened_against: cfg.sanctions.sources.map((s) => ({ list: s.list, published: s.published })),
+    risk: c.risk ?? { level: "low", reasons: [] },
+    consent: c.consent!,
     decision: "ACCEPTED",
     officers: approvals.map((a) => a.officer),
     decided_at: decidedAt.toISOString(),

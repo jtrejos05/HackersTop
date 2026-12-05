@@ -103,7 +103,59 @@ export function validateFields(fields: Record<string, string>, today = new Date(
   if (has("stellar_treasury") && !/^C[A-Z2-7]{55}$/.test(fields.stellar_treasury!)) {
     errors.stellar_treasury = "Not a Stellar contract id (C...)";
   }
+  if (fields.funds_origin === "other" && !has("funds_origin_detail")) {
+    errors.funds_origin_detail = "Describe the origin of the funds";
+  }
+  if (fields.pep === "yes" && !has("pep_role")) {
+    errors.pep_role = "Name the public office and its dates";
+  }
+  if (has("beneficial_owners")) {
+    const owners = parseOwners(fields.beneficial_owners!);
+    if (typeof owners === "string") errors.beneficial_owners = owners;
+  }
   return errors;
+}
+
+export interface Owner {
+  name: string;
+  id: string;
+  percent: number;
+}
+
+/**
+ * "Lucía Martínez, 52123456, 60" per line (or separated by ";"). Returns the
+ * owners, or why the list is not valid.
+ */
+export function parseOwners(text: string): Owner[] | string {
+  const lines = text
+    .split(/[\n;]/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  if (lines.length === 0) return "Name at least one beneficial owner";
+  const owners: Owner[] = [];
+  for (const line of lines) {
+    const parts = line.split(",").map((p) => p.trim());
+    const percent = Number((parts[2] ?? "").replace("%", "").replace(",", "."));
+    if (parts.length !== 3 || parts[0]!.length < 2 || !/^[A-Za-z0-9.-]{4,20}$/.test(parts[1]!)) {
+      return `Write each owner as 'name, id number, percentage': "${line}"`;
+    }
+    if (!(percent > 0 && percent <= 100)) return `The percentage must be between 0 and 100: "${line}"`;
+    owners.push({ name: parts[0]!, id: parts[1]!.replace(/[.-]/g, ""), percent });
+  }
+  if (owners.reduce((s, o) => s + o.percent, 0) > 100.0001) return "The percentages add up to more than 100";
+  return owners;
+}
+
+/** Everyone a file names, with an id number when it has one: they are all screened. */
+export function screenedPeople(fields: Record<string, string>): { name: string; id?: string }[] {
+  const owners = parseOwners(fields.beneficial_owners ?? "");
+  return [
+    { name: [fields.first_name, fields.last_name].filter(Boolean).join(" "), id: fields.id_number },
+    { name: fields["organization.name"] ?? "" },
+    { name: fields["organization.director_name"] ?? "" },
+    ...(fields["organization.shareholder_name"] ?? "").split(",").map((name) => ({ name })),
+    ...(typeof owners === "string" ? [] : owners.map((o) => ({ name: o.name, id: o.id }))),
+  ].filter((p) => p.name.trim() !== "" || p.id);
 }
 
 /**
@@ -125,13 +177,8 @@ export function foldName(name: string): string {
  */
 export function screen(fields: Record<string, string>, watchlist: string[]): string[] {
   const names = new Set(
-    [
-      [fields.first_name, fields.last_name].filter(Boolean).join(" "),
-      fields["organization.name"] ?? "",
-      fields["organization.director_name"] ?? "",
-      ...(fields["organization.shareholder_name"] ?? "").split(","),
-    ]
-      .map(foldName)
+    screenedPeople(fields)
+      .map((p) => foldName(p.name))
       .filter(Boolean),
   );
   return watchlist.filter((entry) => names.has(foldName(entry)));

@@ -53,6 +53,12 @@ function snapshot(c: Customer): string {
   return JSON.stringify([c.fields, files]);
 }
 
+/** What the review queue shows for a file: the organization's or the person's name. */
+function displayName(c: Customer): string {
+  const f = c.fields;
+  return f["organization.name"] ?? ([f.first_name, f.last_name].filter(Boolean).join(" ") || `${c.account.slice(0, 4)}…`);
+}
+
 function typeOf(value: unknown): string {
   const t = value === undefined || value === "" ? DEFAULT_TYPE : String(value);
   if (!customerType(t)) {
@@ -167,6 +173,7 @@ export function createApp({ config, store, registry }: Deps) {
     for (const c of customers) {
       await revokeAll(c, "erased", registry);
       store.erase(c);
+      store.access.record("customer", "erased_by_customer", c.id);
     }
     res.status(200).json({});
   });
@@ -202,6 +209,10 @@ export function createApp({ config, store, registry }: Deps) {
     next();
   };
 
+  /**
+   * The review queue: enough to pick a file, not its personal data. Opening a
+   * file (`GET /admin/customers/:id`) is what the access log records.
+   */
   app.get("/admin/customers", officer, (req, res) => {
     const status = req.query.status ? String(req.query.status) : undefined;
     res.json(
@@ -210,20 +221,45 @@ export function createApp({ config, store, registry }: Deps) {
         .filter((c) => !status || c.status === status)
         .map((c) => ({
           id: c.id,
-          account: c.account,
-          memo: c.memo,
           type: c.type,
           status: c.status,
-          fields: c.fields,
-          files: c.files,
-          field_errors: c.fieldErrors,
-          warnings: c.warnings,
+          name: displayName(c),
+          alerts: c.warnings.length,
+          risk: c.risk?.level ?? "low",
           approvals: c.approvals ?? [],
-          attestations: c.attestations,
           created_at: c.createdAt,
           updated_at: c.updatedAt,
         })),
     );
+  });
+
+  app.get("/admin/customers/:id", officer, (req, res) => {
+    const c = store.get(String(req.params.id));
+    if (!c) throw new HttpError(404, "Customer not found");
+    store.access.record(res.locals.officer, "view", c.id);
+    res.json({
+      id: c.id,
+      account: c.account,
+      memo: c.memo,
+      type: c.type,
+      status: c.status,
+      fields: c.fields,
+      files: c.files,
+      field_errors: c.fieldErrors,
+      warnings: c.warnings,
+      risk: c.risk ?? { level: "low", reasons: [] },
+      consent: c.consent,
+      approvals: c.approvals ?? [],
+      attestations: c.attestations,
+      created_at: c.createdAt,
+      updated_at: c.updatedAt,
+    });
+  });
+
+  /** Every access to a file and every decision on it, and whether the log's hash chain is intact. */
+  app.get("/admin/customers/:id/access", officer, (req, res) => {
+    const id = String(req.params.id);
+    res.json({ entries: store.access.forCustomer(id), chain_intact: store.access.verify() === -1 });
   });
 
   /** Who this token belongs to, and how many officers must approve a file. */
@@ -252,6 +288,7 @@ export function createApp({ config, store, registry }: Deps) {
     const c = store.get(String(req.params.id));
     const f = c?.files[String(req.params.field)];
     if (!f) throw new HttpError(404, "File not found");
+    store.access.record(res.locals.officer, "view_file", c!.id, String(req.params.field));
     res.type(f.mimetype).set("Cache-Control", "no-store").send(store.readFile(f));
   });
 
@@ -261,8 +298,10 @@ export function createApp({ config, store, registry }: Deps) {
     const decision = String(req.body?.decision ?? "");
     if (decision === "ACCEPTED") {
       await approve(c, res.locals.officer, config, store, registry);
+      store.access.record(res.locals.officer, "approve", c.id, c.status);
     } else if (decision === "REJECTED") {
       reject(c, res.locals.officer, String(req.body?.message ?? ""), store);
+      store.access.record(res.locals.officer, "reject", c.id);
       // Nothing should be active by now; revoke anyway, so a rejected file
       // can never stay verified on chain.
       await revokeAll(c, "rejected", registry);
@@ -286,6 +325,7 @@ export function createApp({ config, store, registry }: Deps) {
     const reason = String(req.body?.reason ?? "");
     if (!REASON.test(reason)) throw new HttpError(400, "reason must match [a-z0-9_]{1,32}, e.g. fraud");
     await revokeAll(c, reason, registry);
+    store.access.record(res.locals.officer, "revoke", c.id, reason);
     c.status = "REJECTED";
     c.message = "The verification was revoked";
     store.save(c);
@@ -297,6 +337,7 @@ export function createApp({ config, store, registry }: Deps) {
   app.get("/admin/customers/:id/evidence", officer, (req, res) => {
     const c = store.get(String(req.params.id));
     if (!c?.evidence) throw new HttpError(404, "No evidence for this customer");
+    store.access.record(res.locals.officer, "view_evidence", c.id);
     res.json({ record: c.evidence, attestations: c.attestations });
   });
 
