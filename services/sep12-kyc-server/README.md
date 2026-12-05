@@ -15,8 +15,8 @@ leaves this server.
 | SEP-12 | `PUT /customer/callback` | Status changes are POSTed to an https URL, signed with `SIGNING_KEY` |
 | SEP-12 | `DELETE /customer/:account` | Erases the data and revokes the attestations (`erased`) |
 | Public | `GET /identity/:address` | Whether an account or treasury is verified on chain (`kyc`, `kyb`) |
-| Officers | `GET /admin/me` | The signed-in officer's name and how many approvals a file needs |
-| Officers | `GET /admin/customers?status=PROCESSING` | Review queue, with field errors, watchlist warnings and approvals so far |
+| Officers | `GET /admin/me` | The signed-in officer's name, how many approvals a file needs, and the sanctions lists in use |
+| Officers | `GET /admin/customers?status=PROCESSING` | Review queue, with field errors, sanctions and watchlist warnings, and approvals so far |
 | Officers | `GET /admin/customers/:id/files/:field` | Uploaded document |
 | Officers | `POST /admin/customers/:id/decision` | `{"decision":"ACCEPTED"}` approves; the last approval needed attests on chain. `REJECTED` with a `message` |
 | Officers | `POST /admin/customers/:id/revoke` | `{"reason":"fraud"}` revokes on chain |
@@ -50,9 +50,16 @@ Automatic checks reject what is plainly wrong; they never accept anyone on their
 
 - Colombian NIT check digit (DIAN, módulo 11), and formats of other registration numbers.
 - Donors are adults; dates, emails, ISO 3166-1 alpha-3 country codes and id numbers are valid.
-- Names on the watchlist (`WATCHLIST`) are flagged to the officer, ignoring case, accents and
-  extra spaces (`Juan  PEREZ` matches `juan pérez`). Production should screen
-  against the UN and OFAC lists and, in Colombia, the SARLAFT procedures.
+- **Sanctions lists.** Every file is screened against OFAC's SDN list ("Lista Clinton") and the UN
+  Security Council Consolidated List, from a dated snapshot in [`sanctions/`](sanctions)
+  (OFAC published 2026-12-02, UN 2026-12-05; 18,726 entries). A Colombian cédula
+  or NIT that OFAC recorded matches exactly; a name matches in any order, without accents, when
+  two or more words cover at least two thirds of the listed name (`Salvatore Mancuso` matches
+  `MANCUSO GOMEZ, Salvatore`). Directors and shareholders of a foundation are screened too.
+  A hit is a warning for the officers, never a rejection, and the sealed record names the lists
+  and their dates (`screened_against`). `npm run sanctions:update` rebuilds the snapshot.
+- Names on an extra watchlist (`WATCHLIST`, e.g. an internal PEP list) are flagged the same way,
+  ignoring case, accents and extra spaces. In Colombia, SARLAFT procedures still apply on top.
 - KYB with `stellar_treasury`: on acceptance the server reads `role(account)` from the treasury
   and attests it only if the authenticated account is one of its admins.
 
