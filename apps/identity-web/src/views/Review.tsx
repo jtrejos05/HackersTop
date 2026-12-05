@@ -1,8 +1,30 @@
 import { useCallback, useEffect, useState } from "react";
 
-import { decide, fileUrl, listCustomers, me, revoke, type Officer, type OfficerCustomer } from "../lib/api";
+import {
+  accessLog,
+  decide,
+  fileUrl,
+  listCustomers,
+  me,
+  openCustomer,
+  revoke,
+  type AccessEntry,
+  type Officer,
+  type OfficerCustomer,
+  type QueueItem,
+} from "../lib/api";
 import { txUrl } from "../lib/config";
-import { apiMessage, COUNTRIES, dateEs, FIELD_LABELS, ID_TYPES, shortAddr } from "../lib/text";
+import {
+  apiMessage,
+  CHOICES,
+  COUNTRIES,
+  dateEs,
+  FIELD_LABELS,
+  ID_TYPES,
+  RISK_LEVELS,
+  riskReason,
+  shortAddr,
+} from "../lib/text";
 
 const TOKEN = "constancia.officer";
 
@@ -30,7 +52,7 @@ export function Review() {
   // The token in use, set only when the officer signs in; `draft` is what is being typed.
   const [token, setToken] = useState(() => sessionStorage.getItem(TOKEN) ?? "");
   const [draft, setDraft] = useState("");
-  const [customers, setCustomers] = useState<OfficerCustomer[]>();
+  const [customers, setCustomers] = useState<QueueItem[]>();
   const [who, setWho] = useState<Officer>();
   const [queue, setQueue] = useState<string>("PROCESSING");
   const [selected, setSelected] = useState<string>();
@@ -170,10 +192,11 @@ export function Review() {
               {shown.map((c) => (
                 <li key={c.id}>
                   <button className={current?.id === c.id ? "is-on" : ""} onClick={() => setSelected(c.id)}>
-                    <span className="queue__name">{displayName(c)}</span>
+                    <span className="queue__name">{c.name}</span>
                     <span className="queue__meta">
                       {TYPE_NAMES[c.type] ?? c.type}
-                      {c.warnings.length > 0 && <span className="flag">Alerta</span>}
+                      {c.alerts > 0 && <span className="flag">Alerta</span>}
+                      {c.risk !== "low" && <span className={`risk risk--${c.risk}`}>Riesgo {RISK_LEVELS[c.risk]}</span>}
                     </span>
                   </button>
                 </li>
@@ -184,7 +207,8 @@ export function Review() {
         {current ? (
           <Dossier
             key={current.id}
-            c={current}
+            id={current.id}
+            stamp={`${current.status}${current.updated_at}${current.approvals.length}`}
             token={token}
             officer={who?.name}
             required={who?.approvals_required ?? 1}
@@ -241,6 +265,7 @@ function when(iso: string): string {
 
 function display(k: string, v: string): string {
   if (k === "id_type") return ID_TYPES[v] ?? v;
+  if (CHOICES[k]) return CHOICES[k]![v] ?? v;
   if (k.endsWith("country_code")) return COUNTRIES[v] ?? v;
   if (k === "birth_date")
     return new Date(`${v}T12:00:00`).toLocaleDateString("es-CO", {
@@ -249,7 +274,33 @@ function display(k: string, v: string): string {
   return v;
 }
 
-function Dossier({
+/** Opens the file (the server logs it) whenever it changes, not on every poll of the queue. */
+function Dossier(props: {
+  id: string;
+  stamp: string;
+  token: string;
+  officer?: string;
+  required: number;
+  onChange: (status: string) => Promise<void>;
+}) {
+  const { id, stamp, token } = props;
+  const [c, setC] = useState<OfficerCustomer>();
+  const [error, setError] = useState<string>();
+  useEffect(() => {
+    let stop = false;
+    openCustomer(token, id)
+      .then((x) => !stop && setC(x))
+      .catch((e: Error) => !stop && setError(apiMessage(e.message)));
+    return () => {
+      stop = true;
+    };
+  }, [token, id, stamp]);
+  if (error) return <p className="notice notice--bad">{error}</p>;
+  if (!c) return <div className="dossier dossier--empty" />;
+  return <DossierBody {...props} c={c} />;
+}
+
+function DossierBody({
   c,
   token,
   officer,
@@ -308,14 +359,28 @@ function Dossier({
         </div>
       )}
 
+      <RiskBox c={c} />
+
       <dl className="dossier__fields">
-        {Object.entries(c.fields).map(([k, v]) => (
-          <div key={k}>
-            <dt>{FIELD_LABELS[k] ?? k}</dt>
-            <dd className={k === "stellar_treasury" ? "hash" : undefined}>{display(k, v)}</dd>
-          </div>
-        ))}
+        {Object.entries(c.fields)
+          .filter(([k]) => k !== "beneficial_owners" && k !== "data_consent")
+          .map(([k, v]) => (
+            <div key={k}>
+              <dt>{FIELD_LABELS[k] ?? k}</dt>
+              <dd className={k === "stellar_treasury" ? "hash" : undefined}>{display(k, v)}</dd>
+            </div>
+          ))}
       </dl>
+
+      {c.fields.beneficial_owners && <Owners text={c.fields.beneficial_owners} />}
+
+      <p className="muted consent">
+        {c.consent
+          ? `Autorizó el tratamiento de datos (Ley 1581 de 2012, versión ${c.consent.version}) el ${when(c.consent.at)}`
+          : "Sin autorización de tratamiento de datos registrada."}
+      </p>
+
+      <ManualChecks c={c} />
 
       {Object.keys(c.files).length > 0 && (
         <div className="dossier__files">
@@ -403,6 +468,8 @@ function Dossier({
           </div>
         </form>
       )}
+      <Access token={token} id={c.id} stamp={`${c.status}${c.updated_at}`} />
+
       {c.status === "ACCEPTED" && active.length > 0 && (
         <form
           className="actions actions--stack"
@@ -430,6 +497,144 @@ function Dossier({
         </form>
       )}
     </article>
+  );
+}
+
+const RISK_TEXT: Record<string, string> = {
+  low: "Debida diligencia simplificada.",
+  medium: "Revisa con atención el origen de los fondos.",
+  high: "Solo se aprueba con verificación reforzada (documentos). Conviene revisar también las fuentes oficiales.",
+};
+
+function RiskBox({ c }: { c: OfficerCustomer }) {
+  return (
+    <div className={`riskbox risk--${c.risk.level}`}>
+      <p>
+        <strong>Riesgo {RISK_LEVELS[c.risk.level]}</strong>
+        {c.risk.reasons.length > 0 && `: ${c.risk.reasons.map(riskReason).join(", ")}`}.
+      </p>
+      <p className="muted">{RISK_TEXT[c.risk.level]}</p>
+    </div>
+  );
+}
+
+function Owners({ text }: { text: string }) {
+  const rows = text
+    .split(/[\n;]/)
+    .map((l) => l.split(",").map((p) => p.trim()))
+    .filter((p) => p.length === 3);
+  return (
+    <table className="owners">
+      <caption>Beneficiarios finales (también cruzados con las listas)</caption>
+      <thead>
+        <tr>
+          <th scope="col">Nombre</th>
+          <th scope="col">Documento</th>
+          <th scope="col">Participación</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map(([name, id, pct]) => (
+          <tr key={`${name}${id}`}>
+            <td>{name}</td>
+            <td>{id}</td>
+            <td>{pct?.replace("%", "")} %</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+/**
+ * Official sources with no API: the officer consults them by hand, with the
+ * person's authorization. We do not automate them (several have CAPTCHAs or
+ * terms that forbid automated queries). Police judicial records are left out
+ * on purpose: their terms limit the query to the data subject.
+ */
+const MANUAL_SOURCES = [
+  {
+    name: "Procuraduría, antecedentes disciplinarios (incluye inhabilidades penales y fiscales)",
+    url: "https://apps.procuraduria.gov.co/webcert/inicio.aspx?tpo=1",
+  },
+  {
+    name: "Policía, Registro Nacional de Medidas Correctivas",
+    url: "https://srvcnpc.policia.gov.co/PSC/frm_cnp_consulta.aspx",
+  },
+  {
+    name: "Función Pública, listado de personas expuestas políticamente",
+    url: "https://www.funcionpublica.gov.co/fdci/consultaCiudadana/consultaPEP",
+  },
+  {
+    name: "Rama Judicial, procesos por nombre o razón social",
+    url: "https://consultaprocesos.ramajudicial.gov.co/Procesos/NombreRazonSocial",
+  },
+];
+
+function ManualChecks({ c }: { c: OfficerCustomer }) {
+  const colombian = c.fields.id_type === "cedula_ciudadania" || c.fields["organization.address_country_code"] === "COL";
+  if (!colombian || c.status !== "PROCESSING") return null;
+  const doc = c.fields.id_number ?? c.fields["organization.registration_number"];
+  return (
+    <details className="manual" open={c.risk.level === "high"}>
+      <summary>Consultar fuentes oficiales colombianas a mano</summary>
+      <p className="muted">
+        No tienen API pública: ábrelas con el documento {doc ? <strong>{doc}</strong> : null}. La persona lo autorizó al
+        enviar su expediente.
+      </p>
+      <ul>
+        {MANUAL_SOURCES.map((s) => (
+          <li key={s.url}>
+            <a href={s.url} target="_blank" rel="noreferrer">
+              {s.name}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+const ACTIONS: Record<AccessEntry["action"], string> = {
+  view: "abrió el expediente",
+  view_file: "vio un documento",
+  view_evidence: "descargó la evidencia",
+  approve: "aprobó",
+  reject: "rechazó",
+  revoke: "revocó la constancia",
+  erased_by_customer: "la persona borró sus datos",
+};
+
+function Access({ token, id, stamp }: { token: string; id: string; stamp: string }) {
+  const [log, setLog] = useState<{ entries: AccessEntry[]; chain_intact: boolean }>();
+  useEffect(() => {
+    void accessLog(token, id)
+      .then(setLog)
+      .catch(() => undefined);
+  }, [token, id, stamp]);
+  if (!log) return null;
+  return (
+    <details className="access">
+      <summary>
+        Quién ha visto este expediente ({log.entries.length}){" "}
+        {log.chain_intact ? "" : <span className="flag">El registro fue alterado</span>}
+      </summary>
+      <p className="muted">
+        Cada apertura y cada decisión queda en un registro encadenado con hashes: si alguien borra o cambia una línea,
+        se nota.
+      </p>
+      <ol>
+        {log.entries.map((e) => (
+          <li key={e.hash}>
+            {e.by === "customer" ? "La persona" : e.by} {ACTIONS[e.action] ?? e.action}
+            {e.action === "view_file" && e.detail ? `: ${FIELD_LABELS[e.detail] ?? e.detail}` : ""}{" "}
+            <span className="muted">
+              ({new Date(e.at).toLocaleString("es-CO", { dateStyle: "medium", timeStyle: "short" })})
+            </span>
+          </li>
+        ))}
+      </ol>
+    </details>
   );
 }
 

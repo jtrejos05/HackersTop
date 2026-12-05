@@ -1,6 +1,7 @@
 import { Keypair } from "@stellar/stellar-sdk";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { Certificate, type Donation } from "../components/Certificate";
 import { Constancia } from "../components/Constancia";
 import { Stepper } from "../components/Stepper";
 import { CustomerForm } from "../components/CustomerForm";
@@ -57,13 +58,7 @@ export function Donate() {
   }, [kp, token, refresh]);
 
   const step =
-    !kp || !token
-      ? 0
-      : editing || !view || view.status === "NEEDS_INFO"
-        ? 1
-        : view.status === "ACCEPTED"
-          ? 3
-          : 2;
+    !kp || !token ? 0 : editing || !view || view.status === "NEEDS_INFO" ? 1 : view.status === "ACCEPTED" ? 3 : 2;
 
   function reset() {
     localStorage.removeItem(KEY);
@@ -130,7 +125,7 @@ export function Donate() {
         />
       )}
 
-      {step === 3 && kp && <DonateStep kp={kp} />}
+      {step === 3 && kp && token && <DonateStep kp={kp} token={token} />}
 
       {kp && (
         <footer className="pagefoot">
@@ -186,8 +181,8 @@ function AccountStep({ onReady }: { onReady: (kp: Keypair, token: string) => voi
     <section className="panel">
       <h2>Crea tu cuenta de prueba</h2>
       <p>
-        En la demo no necesitas billetera: creamos una cuenta en la red de pruebas de Stellar. El dinero no es real.
-        En producción entrarías con tu propia billetera, de la misma forma.
+        En la demo no necesitas billetera: creamos una cuenta en la red de pruebas de Stellar. El dinero no es real. En
+        producción entrarías con tu propia billetera, de la misma forma.
       </p>
       <ul className="checklist">
         {items.map(([p, label]) => (
@@ -315,7 +310,18 @@ const PROGRESS: Record<Progress, string> = {
   confirming: "Esperando la confirmación de la red…",
 };
 
-function DonateStep({ kp }: { kp: Keypair }) {
+const DONATIONS = "constancia.donations";
+
+function DonateStep({ kp, token }: { kp: Keypair; token: string }) {
+  // Hash, amount and date of each donation, never personal data: enough to reissue its certificate.
+  const [donations, setDonations] = useState<Donation[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(DONATIONS) ?? "[]") as Donation[];
+    } catch {
+      return [];
+    }
+  });
+  const [certFor, setCertFor] = useState<Donation>();
   const [identity, setIdentity] = useState<{ kyc: Standing; kyb: Standing }>();
   const [amount, setAmount] = useState(10);
   const [progress, setProgress] = useState<Progress>();
@@ -351,6 +357,9 @@ function DonateStep({ kp }: { kp: Keypair }) {
       const hash = await donate(kp, amount, setProgress);
       const total = Number(await projectFunds()) / 1e7;
       setReceipt({ hash, amount, total });
+      const next = [{ hash, amount, at: new Date().toISOString() }, ...donations];
+      setDonations(next);
+      localStorage.setItem(DONATIONS, JSON.stringify(next));
       void xlmBalance(kp.publicKey()).then(setBalance);
     } catch (e) {
       setError(
@@ -401,7 +410,9 @@ function DonateStep({ kp }: { kp: Keypair }) {
         {error && <p className="notice notice--bad">{error}</p>}
         {receipt && (
           <div className="receipt" role="status">
-            <p className="receipt__title">Donaste {receipt.amount} XLM a {FOUNDATION.name}</p>
+            <p className="receipt__title">
+              Donaste {receipt.amount} XLM a {FOUNDATION.name}
+            </p>
             <p>
               El contrato comprobó tu constancia antes de aceptar el dinero. El proyecto lleva{" "}
               {receipt.total.toLocaleString("es-CO")} XLM recibidos en total.
@@ -411,7 +422,23 @@ function DonateStep({ kp }: { kp: Keypair }) {
             </a>
           </div>
         )}
+        {donations.length > 0 && (
+          <div className="donations">
+            <h3>Tus certificados de donación</h3>
+            <ul>
+              {donations.map((d) => (
+                <li key={d.hash}>
+                  <button type="button" className="link" onClick={() => setCertFor(d)}>
+                    {d.amount} XLM,{" "}
+                    {new Date(d.at).toLocaleDateString("es-CO", { day: "numeric", month: "short", year: "numeric" })}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </section>
+      {certFor && <Certificate key={certFor.hash} token={token} donor={kp.publicKey()} donation={certFor} />}
     </div>
   );
 }
