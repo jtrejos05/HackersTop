@@ -209,6 +209,34 @@ test("watchlist matches are flagged for the officer", async () => {
   assert.deepEqual(list.body[0].warnings, ["Watchlist match: pablo escobar"]);
 });
 
+test("the sanctions lists flag a listed person by name or by cédula, and the evidence names the lists", async () => {
+  const { app } = setup();
+  const put = async (fields: Record<string, string>) => {
+    const auth = { Authorization: `Bearer ${await login(app, Keypair.random())}` };
+    return (await request(app).put("/customer").set(auth).send({ ...donorFields, ...fields }).expect(202)).body.id;
+  };
+  // OFAC SDN 8158: MANCUSO GOMEZ, Salvatore, Cedula No. 6892624 (Colombia).
+  const byName = await put({ first_name: "Salvatore", last_name: "Mancuso" });
+  const byId = await put({ first_name: "Juan", last_name: "Nadie", id_number: "6892624" });
+  const clean = await put({});
+  const list = await request(app).get("/admin/customers").set("Authorization", OFFICER).expect(200);
+  const warnings = (id: string) => list.body.find((c: { id: string }) => c.id === id).warnings as string[];
+  assert.match(warnings(byName).join(), /OFAC SDN 8158 .*MANCUSO GOMEZ, Salvatore.* by name/);
+  assert.match(warnings(byId).join(), /OFAC SDN 8158 .* by cédula/);
+  assert.deepEqual(warnings(clean), []);
+
+  await approveTwice(app, byName);
+  const evidence = await request(app)
+    .get(`/admin/customers/${byName}/evidence`)
+    .set("Authorization", OFFICER)
+    .expect(200);
+  assert.deepEqual(
+    evidence.body.record.screened_against.map((s: { list: string }) => s.list),
+    ["OFAC SDN", "UN"],
+  );
+  assert.match(evidence.body.record.screened_against[0].published, /^\d{4}-\d{2}-\d{2}$/);
+});
+
 test("customers only see and change their own file", async () => {
   const { app } = setup();
   const alice = Keypair.random();
@@ -359,7 +387,12 @@ test("nothing is attested until a second, different officer approves", async () 
       .expect(status);
 
   const me = await request(app).get("/admin/me").set("Authorization", OFFICER).expect(200);
-  assert.deepEqual(me.body, { name: "Ana Officer", approvals_required: 2 });
+  assert.equal(me.body.name, "Ana Officer");
+  assert.equal(me.body.approvals_required, 2);
+  assert.deepEqual(
+    me.body.sanctions_lists.map((s: { list: string }) => s.list),
+    ["OFAC SDN", "UN"],
+  );
 
   let res = await decide(OFFICER, 200);
   assert.equal(res.body.status, "PROCESSING");
