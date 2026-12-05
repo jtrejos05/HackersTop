@@ -52,7 +52,7 @@ budget-treasury.propose(Pay) ── PayeeNotVerified (#19) si el proveedor no es
 |---|---|
 | Registro de verificaciones: un consejo de dos firmas acredita verificadores; niveles, vencimiento, revocación y bloqueo por el consejo; sin datos personales en el ledger | [`contracts/identity-registry`](contracts/identity-registry) |
 | Política de cumplimiento del tesoro: solo donantes verificados (`DonorNotVerified`, 17) y, si se pide, solo beneficiarios verificados (`PayeeNotVerified`, 19) | [`contracts/budget-treasury`](contracts/budget-treasury) 0.5.0 |
-| Verificador de referencia SEP-1, SEP-10 y SEP-12: dígito de verificación del NIT (DIAN), cédula como HMAC, listas restrictivas, revisión por un oficial, expediente sellado para auditoría | [`services/sep12-kyc-server`](services/sep12-kyc-server) |
+| Verificador de referencia SEP-1, SEP-10 y SEP-12: dígito de verificación del NIT (DIAN), cédula como HMAC, listas restrictivas, aprobación de dos oficiales, expediente sellado para auditoría | [`services/sep12-kyc-server`](services/sep12-kyc-server) |
 | Demo web: comprobar una fundación, verificarse y donar, y el escritorio del oficial de cumplimiento | [`apps/identity-web`](apps/identity-web) |
 | Consulta sin cuenta: ¿esta dirección está verificada?, ¿puede donar o recibir pagos de este tesoro? | [`examples/identity-check`](examples/identity-check) |
 | Demo completa en testnet, reproducible | [`scripts/demo-identity.sh`](scripts/demo-identity.sh) |
@@ -60,40 +60,40 @@ budget-treasury.propose(Pay) ── PayeeNotVerified (#19) si el proveedor no es
 
 ### En testnet, verificable ya
 
-`identity-registry` [`CBJDEH…UVCX`](https://stellar.expert/explorer/testnet/contract/CBJDEHAIIJA4QC4USEY4Z7GY5WA3T3V56KH74TMHXGUHERHMU27EUVCX) y el tesoro de una fundación de demo [`CBUZAD…3EH6`](https://stellar.expert/explorer/testnet/contract/CBUZADQPT5S4PJEXRJPI6QCJ2PIRSSK3ZIUCPBLH7XCVBDQTYL433EH6) (budget-treasury 0.5.0, en
+`identity-registry` [`CB72GM…DYA5`](https://stellar.expert/explorer/testnet/contract/CB72GMNP432TDNU3JDTNMYZKYNX6LPUJNXWNAFSFUYDGWZYV4USTDYA5) y el tesoro de una fundación de demo [`CAZ4KE…ODRP`](https://stellar.expert/explorer/testnet/contract/CAZ4KEUW4JPB4WQSEH7JWP4GCKCOJOJPAM3TSIY3YVDOFMQHSS2NODRP) (budget-treasury 0.5.0, en
 XLM, exige donantes y beneficiarios verificados). Todos los datos son de demo; el NIT
 `900123456-8` es inventado.
 
 | Paso | Evidencia |
 |---|---|
-| El consejo acredita un verificador KYC/KYB (dos firmas) | [propuesta](https://stellar.expert/explorer/testnet/tx/1dc5018ef2fa280780ae4afaf6c87bff036804873e42f80687d764e10969911c) · [aprobación](https://stellar.expert/explorer/testnet/tx/f9d1fbd36a32209339d03ee8c3c4ce2fb0251c37f9e7358ec7f3cb664ab739be) |
-| El verificador atesta al donante (KYC), a un proveedor (KYB) y al tesoro de la fundación (KYB, con el hash de su NIT) | [donante](https://stellar.expert/explorer/testnet/tx/34f2d5d3f047993db6410c3e543175777ca50aa1fe730ef86263121b782427de) · [proveedor](https://stellar.expert/explorer/testnet/tx/e096c0937924f5780d7a1aff960fa1e0d43119d02f1a8fc31a5c12b0adbcc6c9) · [fundación](https://stellar.expert/explorer/testnet/tx/01fab7007adca465ac4f361f266bffaf30e7daf7e0ee2f9072863590f9307f3a) |
-| Dos miembros de la fundación exigen donantes y beneficiarios verificados | [propuesta](https://stellar.expert/explorer/testnet/tx/6b80bde316448989e4ea0b5ac6160116f61af47c8a38e235956bf35307ad7934) · [aprobación](https://stellar.expert/explorer/testnet/tx/9f14e3f9c92830a0b17e4e6719e76eefead7a5d678c42571c2e4ecb43675b691) |
-| Un donante verificado dona 20 XLM | [donación](https://stellar.expert/explorer/testnet/tx/fa72db5465688d37a7d4728cb2b95a21397e8ed0b9269efffbb4be0e53d97c16) |
+| El consejo acredita un verificador KYC/KYB (dos firmas) | [propuesta](https://stellar.expert/explorer/testnet/tx/8451100220278e9ada2796324909a2ba61a2a1e45e0827321b35a7dfac59e3ed) · [aprobación](https://stellar.expert/explorer/testnet/tx/0ce81ff574aea5bafa6048d4581e73e2c6adf41a3bbe13a36e6cafa80a105d28) |
+| El verificador atesta al donante (KYC), a un proveedor (KYB) y al tesoro de la fundación (KYB, con el hash de su NIT) | [donante](https://stellar.expert/explorer/testnet/tx/55f65919ae21023ff374bed451cdbfa5c92244e8b26e91bd29e8a20995c055e5) · [proveedor](https://stellar.expert/explorer/testnet/tx/673663d94281afc5ad9a95e7af6c49d51cb1bf64eadeb54cad5af5896b1fd295) · [fundación](https://stellar.expert/explorer/testnet/tx/18fbc5d3fd0a748670d93bed87c82125c368baa0f4e639c2b1d55c3bfdebff8f) |
+| Dos miembros de la fundación exigen donantes y beneficiarios verificados | [propuesta](https://stellar.expert/explorer/testnet/tx/49dac3e208496e5eeb8131048f5f91c83eff9f12983d2cb35e3c302d09651ea6) · [aprobación](https://stellar.expert/explorer/testnet/tx/853f72ef85ce7efc5e8484ebcd9011722fdc0497f6a55610bc4517185031c8ed) |
+| Un donante verificado dona 20 XLM | [donación](https://stellar.expert/explorer/testnet/tx/adf6eb35f65853cb49fa01c11f2c2481e1f777f9207fd0775b62d2e7ad0b2d5f) |
 | Un donante sin verificar intenta donar | Rechazado: `Error(Contract, #17)` `DonorNotVerified` |
-| La fundación paga 5 XLM al proveedor verificado (dos firmas) | [propuesta](https://stellar.expert/explorer/testnet/tx/372438804c9e2584f0b86ece4b9fe4222f5a6a370e7973adf9d4c217327839ba) · [pago](https://stellar.expert/explorer/testnet/tx/7a813d98f842074d0672a73beff15d9854c7517b766544747f9f62d294f9a458) |
+| La fundación paga 5 XLM al proveedor verificado (dos firmas) | [propuesta](https://stellar.expert/explorer/testnet/tx/574dbc3e87adfd11a5bac1944ad1d40a6e8c99af01511c95db1ed1418da51216) · [pago](https://stellar.expert/explorer/testnet/tx/043a7fecb4128d639335c6c9f768be0eecf4cb899be5c5fa077bc80cd4275942) |
 | Un pago a una dirección sin verificar | Rechazado al proponerlo: `Error(Contract, #19)` `PayeeNotVerified` |
-| El consejo revoca al donante | [propuesta](https://stellar.expert/explorer/testnet/tx/0e31f0b93cf8c392a2c09a64cdc89822db7fcc07d6b1639a32d546390c6757a2) · [aprobación](https://stellar.expert/explorer/testnet/tx/4c4832287862b2415abed052d34a1f9fbc8ca5737beff2f0102d9276a3c2cdc2) |
+| El consejo revoca al donante | [propuesta](https://stellar.expert/explorer/testnet/tx/a56c10a9d1fb3d6c503983d321c0e2aa18fab91ff28dabb3551394bf3ea2f3bd) · [aprobación](https://stellar.expert/explorer/testnet/tx/62830c9b054d53a6857d8e36ac116690ba656be0b5c806c0e39ae76d09640562) |
 | El donante revocado intenta donar, y el verificador intenta atestarlo de nuevo | Rechazados: `#17` `DonorNotVerified` y `#14` `BlockedByCouncil` |
 
 Los rechazos ocurren en la simulación, así que no llegan al ledger. Todo está registrado en
 [`deployments/testnet.json`](deployments/testnet.json).
 
-El mismo flujo, pasando por el servidor SEP-12 real (SEP-10, expediente SEP-12, aprobación del
-oficial) con `npm run e2e:testnet`: un donante nuevo es rechazado (`#17`), el oficial lo aprueba y
-el verificador [lo atesta](https://stellar.expert/explorer/testnet/tx/0b3b4ada21b62547e6c8012dc7587c4fef124e53002ccc992b84073b71cbf930),
-[dona](https://stellar.expert/explorer/testnet/tx/854dac134b084f8fb78ad02a6bed00cdaf446abfe86736b23aa8a50536b06982),
-el oficial [revoca](https://stellar.expert/explorer/testnet/tx/8b7edb4e6aab2110e49309cd8ec4b55629116ed52494167c324576ea92e10ef5)
+El mismo flujo, pasando por el servidor SEP-12 real (SEP-10, expediente SEP-12, aprobación de
+dos oficiales) con `npm run e2e:testnet`: un donante nuevo es rechazado (`#17`); con la aprobación
+del primer oficial no pasa nada en la cadena; con la del segundo, el verificador [lo atesta](https://stellar.expert/explorer/testnet/tx/27a357737a855c56690bda6feb450d2983841a51b85d12f016c14de574dc2d67),
+[dona](https://stellar.expert/explorer/testnet/tx/0c6a9e6bdf0148db00ee69d2447b5580c2229019f954c55fb1696d21cb5f4a5c),
+el oficial [revoca](https://stellar.expert/explorer/testnet/tx/f15a61454b4e92b6684ceab2a3df65361e9b4a4295e458adba238556241f17ce)
 y vuelve a ser rechazado (`#17`).
 
 **El código desplegado es el de este repositorio.** El WASM que compila el CI
 ([run 47245186753](https://github.com/jtrejos05/HackersTop/actions/runs/47245186753), artefacto
-`wasm`) tiene el mismo SHA-256 que el instalado en testnet: `eab054e4…7d86` (`identity-registry`)
+`wasm`) tiene el mismo SHA-256 que el instalado en testnet: `4d2586c8…88c2` (`identity-registry`)
 y `efda868e…b406` (`budget-treasury`). Para comprobarlo:
 
 ```bash
-stellar contract fetch --id CBJDEHAIIJA4QC4USEY4Z7GY5WA3T3V56KH74TMHXGUHERHMU27EUVCX --network testnet -o registry.wasm
-sha256sum registry.wasm   # eab054e431cc53402c06a4301aa329893f30c508a203492313fcb11e93fb7d86
+stellar contract fetch --id CB72GMNP432TDNU3JDTNMYZKYNX6LPUJNXWNAFSFUYDGWZYV4USTDYA5 --network testnet -o registry.wasm
+sha256sum registry.wasm   # 4d2586c804ddcf3e069a4fb36b2337464363c4514d1477b4e02c0d58491f88c2
 ```
 
 Cada run de CI publica los hashes en su resumen.
@@ -107,13 +107,14 @@ Cada run de CI publica los hashes en su resumen.
 - **Donar.** El donante crea una cuenta de prueba, entra con SEP-10 y envía su expediente
   SEP-12. Si intenta donar antes de verificarse, ve el rechazo del contrato. Cuando lo aprueban,
   dona y recibe el enlace de su transacción.
-- **Revisión.** El oficial de cumplimiento ve la cola de expedientes y las alertas de listas
-  restrictivas. Al aprobar, el verificador firma la constancia en testnet; también puede
-  rechazar o revocar.
+- **Revisión.** Los oficiales de cumplimiento ven la cola de expedientes y las alertas de listas
+  restrictivas. Cada expediente necesita la aprobación de dos oficiales distintos (cuatro ojos);
+  con la segunda, el verificador firma la constancia en testnet. Uno solo basta para rechazar o
+  revocar.
 
 ```bash
 scripts/demo-identity.sh   # una vez: crea y acredita al verificador (Stellar CLI 27)
-scripts/demo-web.sh        # http://localhost:8642, token del oficial: demo-oficial
+scripts/demo-web.sh        # http://localhost:8642, oficiales: demo-oficial y demo-oficial-2
 ```
 
 La demo web firma constancias con la llave de un verificador acreditado, que no se publica.
@@ -133,8 +134,8 @@ Sin cuenta ni llaves, en tres comandos:
 
 ```bash
 cd examples/identity-check && npm ci
-npm run check -- CBUZADQPT5S4PJEXRJPI6QCJ2PIRSSK3ZIUCPBLH7XCVBDQTYL433EH6 --treasury CBUZADQPT5S4PJEXRJPI6QCJ2PIRSSK3ZIUCPBLH7XCVBDQTYL433EH6
-npm run check -- GAJ4YHCDG7BDX73V2KPIULSAXFNVBPJ7PXKQE2LUU37ATZVVEUPSEDYW --treasury CBUZADQPT5S4PJEXRJPI6QCJ2PIRSSK3ZIUCPBLH7XCVBDQTYL433EH6
+npm run check -- CAZ4KEUW4JPB4WQSEH7JWP4GCKCOJOJPAM3TSIY3YVDOFMQHSS2NODRP --treasury CAZ4KEUW4JPB4WQSEH7JWP4GCKCOJOJPAM3TSIY3YVDOFMQHSS2NODRP
+npm run check -- GAJ4YHCDG7BDX73V2KPIULSAXFNVBPJ7PXKQE2LUU37ATZVVEUPSEDYW --treasury CAZ4KEUW4JPB4WQSEH7JWP4GCKCOJOJPAM3TSIY3YVDOFMQHSS2NODRP
 ```
 
 El primero muestra que el tesoro de la fundación tiene KYB verificado; el segundo, que el donante
@@ -246,8 +247,6 @@ Published on purpose, so nobody has to discover them in the code.
   the attestation is valid, though, another accredited verifier can replace it, for example with
   a lower level. The council accredits few verifiers and can remove one, which voids everything
   it attested.
-- **One officer decides a KYC file** in the reference verifier. Spending needs two signatures;
-  a second review before attesting is not implemented.
 - **Governance is not final:** one admin approver besides the proposer can add members or
   replace the code; there is no timelock, no proposal expiry and no pause yet. Readers see every
   upgrade through `contract_upgraded`, emitted before the code changes.

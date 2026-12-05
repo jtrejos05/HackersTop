@@ -47,10 +47,10 @@
       }
     },
     "identity-registry": {
-      "contract_id": "CBJDEHAIIJA4QC4USEY4Z7GY5WA3T3V56KH74TMHXGUHERHMU27EUVCX",
-      "wasm_hash": "eab054e431cc53402c06a4301aa329893f30c508a203492313fcb11e93fb7d86",
-      "source_commit": "f893074",
-      "deployed_at": "2026-12-03",
+      "contract_id": "CB72GMNP432TDNU3JDTNMYZKYNX6LPUJNXWNAFSFUYDGWZYV4USTDYA5",
+      "wasm_hash": "4d2586c804ddcf3e069a4fb36b2337464363c4514d1477b4e02c0d58491f88c2",
+      "source_commit": "b47b030",
+      "deployed_at": "2026-12-05",
       "admins": [
         "GACLBHQPGXY2OOMKGMUR6T5QVQRLNSEIO3PTRVTCZH43N7KXQVY3BNG6",
         "GAVBTMAXHGRO3Q2TJBIIK4RYL2OYBHCNGAIP7IH52HQLBH6732WNKDBR"
@@ -64,29 +64,24 @@
         }
       },
       "event_schema": "identity-registry/1",
-      "build_verified": true,
-      "build_check": {
-        "ci_run": "https://github.com/jtrejos05/HackersTop/actions/runs/47245186753",
-        "ci_artifact": "wasm/identity_registry.wasm",
-        "result": "The WASM that CI builds from main (a2af8ca; contracts unchanged since f893074) has the same SHA-256 as the code installed on testnet.",
-        "how": "stellar contract fetch --id <contract_id> --network testnet -o deployed.wasm && sha256sum deployed.wasm"
-      },
+      "build_verified": false,
       "purpose": "Demo registry of scripts/demo-identity.sh. Council, verifier and subjects are throwaway testnet identities.",
       "evidence": {
-        "how": "npm run e2e:testnet in services/sep12-kyc-server (SEP-10, SEP-12, officer review, on-chain attestation), run on 2026-12-03",
+        "how": "npm run e2e:testnet in services/sep12-kyc-server (SEP-10, SEP-12, approval by two officers, on-chain attestation), run on 2026-12-05",
         "sep12_unverified_donor_refused": "simulation error Error(Contract, #17)",
-        "sep12_accepted_attested": "https://stellar.expert/explorer/testnet/tx/0b3b4ada21b62547e6c8012dc7587c4fef124e53002ccc992b84073b71cbf930",
-        "sep12_verified_donor_funds": "https://stellar.expert/explorer/testnet/tx/854dac134b084f8fb78ad02a6bed00cdaf446abfe86736b23aa8a50536b06982",
-        "sep12_officer_revoked": "https://stellar.expert/explorer/testnet/tx/8b7edb4e6aab2110e49309cd8ec4b55629116ed52494167c324576ea92e10ef5",
+        "sep12_first_approval": "no transaction: the file stays PROCESSING until a second officer approves",
+        "sep12_accepted_attested": "https://stellar.expert/explorer/testnet/tx/27a357737a855c56690bda6feb450d2983841a51b85d12f016c14de574dc2d67",
+        "sep12_verified_donor_funds": "https://stellar.expert/explorer/testnet/tx/0c6a9e6bdf0148db00ee69d2447b5580c2229019f954c55fb1696d21cb5f4a5c",
+        "sep12_officer_revoked": "https://stellar.expert/explorer/testnet/tx/f15a61454b4e92b6684ceab2a3df65361e9b4a4295e458adba238556241f17ce",
         "sep12_revoked_donor_refused": "simulation error Error(Contract, #17)"
       }
     },
     "budget-treasury-kyc-demo": {
-      "contract_id": "CBUZADQPT5S4PJEXRJPI6QCJ2PIRSSK3ZIUCPBLH7XCVBDQTYL433EH6",
+      "contract_id": "CAZ4KEUW4JPB4WQSEH7JWP4GCKCOJOJPAM3TSIY3YVDOFMQHSS2NODRP",
       "wasm_hash": "efda868ef44a5520ca686e89761c694396fd09526c94f9f659ede7033e16b406",
-      "source_commit": "f893074",
+      "source_commit": "b47b030",
       "version": "0.5.0",
-      "deployed_at": "2026-12-03",
+      "deployed_at": "2026-12-05",
       "admins": [
         "GAHS4EPRRLI2LFEM77LKZLUXO2YUDW6JGWEPXWUOBVG3VIDWHQWZIVTK",
         "GDMKJFVSWRAMPZJBNCNJKDKGQD5Q5GPAVPPJFZ3W7SVQWU4Z6MKOPRMH"
@@ -94,7 +89,7 @@
       "token": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
       "token_symbol": "XLM",
       "compliance": {
-        "registry": "CBJDEHAIIJA4QC4USEY4Z7GY5WA3T3V56KH74TMHXGUHERHMU27EUVCX",
+        "registry": "CB72GMNP432TDNU3JDTNMYZKYNX6LPUJNXWNAFSFUYDGWZYV4USTDYA5",
         "min_level": 1,
         "payees": true
       },
@@ -104,27 +99,27 @@
       "build_check": {
         "ci_run": "https://github.com/jtrejos05/HackersTop/actions/runs/47245186753",
         "ci_artifact": "wasm/budget_treasury.wasm",
-        "result": "The WASM that CI builds from main (a2af8ca; contracts unchanged since f893074) has the same SHA-256 as the code installed on testnet.",
+        "result": "budget-treasury is unchanged since f893074: the WASM that CI built from main (a2af8ca) has the same SHA-256 as the code installed on testnet.",
         "how": "stellar contract fetch --id <contract_id> --network testnet -o deployed.wasm && sha256sum deployed.wasm"
       },
       "purpose": "Demo treasury of a foundation that accepts only verified donors and pays only verified payees (scripts/demo-identity.sh).",
       "evidence": {
-        "accredit_proposed": "https://stellar.expert/explorer/testnet/tx/1dc5018ef2fa280780ae4afaf6c87bff036804873e42f80687d764e10969911c",
-        "accredit_approved": "https://stellar.expert/explorer/testnet/tx/f9d1fbd36a32209339d03ee8c3c4ce2fb0251c37f9e7358ec7f3cb664ab739be",
-        "donor_verified_kyc": "https://stellar.expert/explorer/testnet/tx/34f2d5d3f047993db6410c3e543175777ca50aa1fe730ef86263121b782427de",
-        "supplier_verified_kyb": "https://stellar.expert/explorer/testnet/tx/e096c0937924f5780d7a1aff960fa1e0d43119d02f1a8fc31a5c12b0adbcc6c9",
-        "foundation_treasury_verified_kyb": "https://stellar.expert/explorer/testnet/tx/01fab7007adca465ac4f361f266bffaf30e7daf7e0ee2f9072863590f9307f3a",
-        "compliance_proposed": "https://stellar.expert/explorer/testnet/tx/6b80bde316448989e4ea0b5ac6160116f61af47c8a38e235956bf35307ad7934",
-        "compliance_approved": "https://stellar.expert/explorer/testnet/tx/9f14e3f9c92830a0b17e4e6719e76eefead7a5d678c42571c2e4ecb43675b691",
-        "budget_proposed": "https://stellar.expert/explorer/testnet/tx/5f72bc06f93bc5b3f105a7691a185530ac7a25733d734ddf44cac2513a19fe33",
-        "budget_approved": "https://stellar.expert/explorer/testnet/tx/420c5e42ecacaa36b7810ffc7126e493ab31818cac5cbad005ddb0c3ad3b8e90",
-        "verified_donor_funds": "https://stellar.expert/explorer/testnet/tx/fa72db5465688d37a7d4728cb2b95a21397e8ed0b9269efffbb4be0e53d97c16",
+        "accredit_proposed": "https://stellar.expert/explorer/testnet/tx/8451100220278e9ada2796324909a2ba61a2a1e45e0827321b35a7dfac59e3ed",
+        "accredit_approved": "https://stellar.expert/explorer/testnet/tx/0ce81ff574aea5bafa6048d4581e73e2c6adf41a3bbe13a36e6cafa80a105d28",
+        "donor_verified_kyc": "https://stellar.expert/explorer/testnet/tx/55f65919ae21023ff374bed451cdbfa5c92244e8b26e91bd29e8a20995c055e5",
+        "supplier_verified_kyb": "https://stellar.expert/explorer/testnet/tx/673663d94281afc5ad9a95e7af6c49d51cb1bf64eadeb54cad5af5896b1fd295",
+        "foundation_treasury_verified_kyb": "https://stellar.expert/explorer/testnet/tx/18fbc5d3fd0a748670d93bed87c82125c368baa0f4e639c2b1d55c3bfdebff8f",
+        "compliance_proposed": "https://stellar.expert/explorer/testnet/tx/49dac3e208496e5eeb8131048f5f91c83eff9f12983d2cb35e3c302d09651ea6",
+        "compliance_approved": "https://stellar.expert/explorer/testnet/tx/853f72ef85ce7efc5e8484ebcd9011722fdc0497f6a55610bc4517185031c8ed",
+        "budget_proposed": "https://stellar.expert/explorer/testnet/tx/6ba765a49aeebe0bc69ba080a946e2a80c98e5fa50f600bf2b0f44650576cae5",
+        "budget_approved": "https://stellar.expert/explorer/testnet/tx/e85acfbd14e183d6e5267580d4d26e991355eca33c2c7184bc8e1cf2f47149c2",
+        "verified_donor_funds": "https://stellar.expert/explorer/testnet/tx/adf6eb35f65853cb49fa01c11f2c2481e1f777f9207fd0775b62d2e7ad0b2d5f",
         "unverified_donor_refused": "simulation error Error(Contract, #17)",
-        "payment_to_verified_supplier_proposed": "https://stellar.expert/explorer/testnet/tx/372438804c9e2584f0b86ece4b9fe4222f5a6a370e7973adf9d4c217327839ba",
-        "payment_to_verified_supplier_approved": "https://stellar.expert/explorer/testnet/tx/7a813d98f842074d0672a73beff15d9854c7517b766544747f9f62d294f9a458",
+        "payment_to_verified_supplier_proposed": "https://stellar.expert/explorer/testnet/tx/574dbc3e87adfd11a5bac1944ad1d40a6e8c99af01511c95db1ed1418da51216",
+        "payment_to_verified_supplier_approved": "https://stellar.expert/explorer/testnet/tx/043a7fecb4128d639335c6c9f768be0eecf4cb899be5c5fa077bc80cd4275942",
         "payment_to_unverified_refused": "simulation error Error(Contract, #19)",
-        "council_revoke_proposed": "https://stellar.expert/explorer/testnet/tx/0e31f0b93cf8c392a2c09a64cdc89822db7fcc07d6b1639a32d546390c6757a2",
-        "council_revoke_approved": "https://stellar.expert/explorer/testnet/tx/4c4832287862b2415abed052d34a1f9fbc8ca5737beff2f0102d9276a3c2cdc2",
+        "council_revoke_proposed": "https://stellar.expert/explorer/testnet/tx/a56c10a9d1fb3d6c503983d321c0e2aa18fab91ff28dabb3551394bf3ea2f3bd",
+        "council_revoke_approved": "https://stellar.expert/explorer/testnet/tx/62830c9b054d53a6857d8e36ac116690ba656be0b5c806c0e39ae76d09640562",
         "revoked_donor_refused": "simulation error Error(Contract, #17)",
         "revoked_donor_not_reattested": "simulation error Error(Contract, #14)"
       }
@@ -209,6 +204,91 @@
       "source_commit": null,
       "deployed_at": "2026-07-04",
       "note": "Deployed before this repository existed, from code prior to the 2026-09-22 fixes. Do not use."
+    },
+    "identity-registry-f893074": {
+      "contract_id": "CBJDEHAIIJA4QC4USEY4Z7GY5WA3T3V56KH74TMHXGUHERHMU27EUVCX",
+      "wasm_hash": "eab054e431cc53402c06a4301aa329893f30c508a203492313fcb11e93fb7d86",
+      "source_commit": "f893074",
+      "deployed_at": "2026-12-03",
+      "admins": [
+        "GACLBHQPGXY2OOMKGMUR6T5QVQRLNSEIO3PTRVTCZH43N7KXQVY3BNG6",
+        "GAVBTMAXHGRO3Q2TJBIIK4RYL2OYBHCNGAIP7IH52HQLBH6732WNKDBR"
+      ],
+      "verifiers": {
+        "GATPY3AEFNLKZFJNSYQ2PKMDA5HZTKXYKLL2DPUOABAQQZZOEAINWHHO": {
+          "kyc": true,
+          "kyb": true,
+          "max_level": 2,
+          "home_domain": "kyc.example.org"
+        }
+      },
+      "event_schema": "identity-registry/1",
+      "build_verified": true,
+      "build_check": {
+        "ci_run": "https://github.com/jtrejos05/HackersTop/actions/runs/47245186753",
+        "ci_artifact": "wasm/identity_registry.wasm",
+        "result": "The WASM that CI builds from main (a2af8ca; contracts unchanged since f893074) has the same SHA-256 as the code installed on testnet.",
+        "how": "stellar contract fetch --id <contract_id> --network testnet -o deployed.wasm && sha256sum deployed.wasm"
+      },
+      "purpose": "Demo registry of scripts/demo-identity.sh. Council, verifier and subjects are throwaway testnet identities.",
+      "evidence": {
+        "how": "npm run e2e:testnet in services/sep12-kyc-server (SEP-10, SEP-12, officer review, on-chain attestation), run on 2026-12-03",
+        "sep12_unverified_donor_refused": "simulation error Error(Contract, #17)",
+        "sep12_accepted_attested": "https://stellar.expert/explorer/testnet/tx/0b3b4ada21b62547e6c8012dc7587c4fef124e53002ccc992b84073b71cbf930",
+        "sep12_verified_donor_funds": "https://stellar.expert/explorer/testnet/tx/854dac134b084f8fb78ad02a6bed00cdaf446abfe86736b23aa8a50536b06982",
+        "sep12_officer_revoked": "https://stellar.expert/explorer/testnet/tx/8b7edb4e6aab2110e49309cd8ec4b55629116ed52494167c324576ea92e10ef5",
+        "sep12_revoked_donor_refused": "simulation error Error(Contract, #17)"
+      },
+      "superseded_by": "CB72GMNP432TDNU3JDTNMYZKYNX6LPUJNXWNAFSFUYDGWZYV4USTDYA5"
+    },
+    "budget-treasury-kyc-demo-f893074": {
+      "contract_id": "CBUZADQPT5S4PJEXRJPI6QCJ2PIRSSK3ZIUCPBLH7XCVBDQTYL433EH6",
+      "wasm_hash": "efda868ef44a5520ca686e89761c694396fd09526c94f9f659ede7033e16b406",
+      "source_commit": "f893074",
+      "version": "0.5.0",
+      "deployed_at": "2026-12-03",
+      "admins": [
+        "GAHS4EPRRLI2LFEM77LKZLUXO2YUDW6JGWEPXWUOBVG3VIDWHQWZIVTK",
+        "GDMKJFVSWRAMPZJBNCNJKDKGQD5Q5GPAVPPJFZ3W7SVQWU4Z6MKOPRMH"
+      ],
+      "token": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      "token_symbol": "XLM",
+      "compliance": {
+        "registry": "CBJDEHAIIJA4QC4USEY4Z7GY5WA3T3V56KH74TMHXGUHERHMU27EUVCX",
+        "min_level": 1,
+        "payees": true
+      },
+      "foundation_kyb_subject_ref": "be84328862ed47d3182e836c6a6962a0feb4b35fd7da32c812a148dde62cd041",
+      "foundation_nit": "900123456-8 (demo, made up)",
+      "build_verified": true,
+      "build_check": {
+        "ci_run": "https://github.com/jtrejos05/HackersTop/actions/runs/47245186753",
+        "ci_artifact": "wasm/budget_treasury.wasm",
+        "result": "The WASM that CI builds from main (a2af8ca; contracts unchanged since f893074) has the same SHA-256 as the code installed on testnet.",
+        "how": "stellar contract fetch --id <contract_id> --network testnet -o deployed.wasm && sha256sum deployed.wasm"
+      },
+      "purpose": "Demo treasury of a foundation that accepts only verified donors and pays only verified payees (scripts/demo-identity.sh).",
+      "evidence": {
+        "accredit_proposed": "https://stellar.expert/explorer/testnet/tx/1dc5018ef2fa280780ae4afaf6c87bff036804873e42f80687d764e10969911c",
+        "accredit_approved": "https://stellar.expert/explorer/testnet/tx/f9d1fbd36a32209339d03ee8c3c4ce2fb0251c37f9e7358ec7f3cb664ab739be",
+        "donor_verified_kyc": "https://stellar.expert/explorer/testnet/tx/34f2d5d3f047993db6410c3e543175777ca50aa1fe730ef86263121b782427de",
+        "supplier_verified_kyb": "https://stellar.expert/explorer/testnet/tx/e096c0937924f5780d7a1aff960fa1e0d43119d02f1a8fc31a5c12b0adbcc6c9",
+        "foundation_treasury_verified_kyb": "https://stellar.expert/explorer/testnet/tx/01fab7007adca465ac4f361f266bffaf30e7daf7e0ee2f9072863590f9307f3a",
+        "compliance_proposed": "https://stellar.expert/explorer/testnet/tx/6b80bde316448989e4ea0b5ac6160116f61af47c8a38e235956bf35307ad7934",
+        "compliance_approved": "https://stellar.expert/explorer/testnet/tx/9f14e3f9c92830a0b17e4e6719e76eefead7a5d678c42571c2e4ecb43675b691",
+        "budget_proposed": "https://stellar.expert/explorer/testnet/tx/5f72bc06f93bc5b3f105a7691a185530ac7a25733d734ddf44cac2513a19fe33",
+        "budget_approved": "https://stellar.expert/explorer/testnet/tx/420c5e42ecacaa36b7810ffc7126e493ab31818cac5cbad005ddb0c3ad3b8e90",
+        "verified_donor_funds": "https://stellar.expert/explorer/testnet/tx/fa72db5465688d37a7d4728cb2b95a21397e8ed0b9269efffbb4be0e53d97c16",
+        "unverified_donor_refused": "simulation error Error(Contract, #17)",
+        "payment_to_verified_supplier_proposed": "https://stellar.expert/explorer/testnet/tx/372438804c9e2584f0b86ece4b9fe4222f5a6a370e7973adf9d4c217327839ba",
+        "payment_to_verified_supplier_approved": "https://stellar.expert/explorer/testnet/tx/7a813d98f842074d0672a73beff15d9854c7517b766544747f9f62d294f9a458",
+        "payment_to_unverified_refused": "simulation error Error(Contract, #19)",
+        "council_revoke_proposed": "https://stellar.expert/explorer/testnet/tx/0e31f0b93cf8c392a2c09a64cdc89822db7fcc07d6b1639a32d546390c6757a2",
+        "council_revoke_approved": "https://stellar.expert/explorer/testnet/tx/4c4832287862b2415abed052d34a1f9fbc8ca5737beff2f0102d9276a3c2cdc2",
+        "revoked_donor_refused": "simulation error Error(Contract, #17)",
+        "revoked_donor_not_reattested": "simulation error Error(Contract, #14)"
+      },
+      "superseded_by": "CAZ4KEUW4JPB4WQSEH7JWP4GCKCOJOJPAM3TSIY3YVDOFMQHSS2NODRP"
     }
   }
 }
