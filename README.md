@@ -22,6 +22,23 @@ Network, Stellar). Este repositorio es un fork de
 el tesoro base vienen de ahí. Lo que construyó el equipo responde la pregunta del reto, *¿cómo
 sabe una fundación quién le dona, y cómo sabe un donante que la fundación es real?*
 
+### Cómo probar en 5 minutos
+
+1. **Sin instalar nada:** las transacciones de la demo en testnet están en
+   [En testnet, verificable ya](#en-testnet-verificable-ya), con enlaces al explorador.
+2. **Con Node.js 20 o más, desde la terminal** (consulta pública en cadena, sin cuenta ni llaves):
+   ver [Pruébalo desde la terminal](#pruébalo-desde-la-terminal).
+3. **La demo web, con Node.js 20 o más y bash:** `scripts/demo-web.sh` y abre http://localhost:8642.
+   Sin la llave del verificador corre en modo simulado: el flujo SEP-10, SEP-12 y la revisión de
+   los dos oficiales funcionan igual, pero las constancias no se escriben en cadena, así que la
+   donación la rechaza el tesoro. Oficiales: `demo-oficial` (Ana Gómez) y `demo-oficial-2`
+   (Luis Pérez). Datos para probar:
+   - nombre «Salvatore Mancuso»: aparece en la Lista Clinton (OFAC SDN);
+   - «¿Persona expuesta políticamente?» → «Sí»: riesgo alto, pasa a verificación reforzada;
+   - cédula `1000000001`: «Consultar antecedentes» muestra registros (simulados, y lo dice).
+4. **Todo en testnet, con constancias reales:** `scripts/demo-identity.sh` (Stellar CLI 27) crea y
+   acredita un verificador propio; después `scripts/demo-web.sh`.
+
 - **La fundación sabe quién le dona.** Un verificador acreditado revisa al donante con SEP-12
   (KYC si es persona, KYB si es empresa) y lo atesta en `identity-registry`. El tesoro de la
   fundación rechaza en cadena el dinero de direcciones no verificadas.
@@ -118,7 +135,7 @@ Cada run de CI publica los hashes en su resumen.
   con la segunda, el verificador firma la constancia en testnet. Uno solo basta para rechazar o
   revocar. Cada expediente tiene un nivel de riesgo (bajo, medio, alto): uno alto, como un PEP o
   una coincidencia en listas, solo se aprueba con verificación reforzada, sin decirle a la persona
-  por qué. La cola no muestra datos personales; abrir un expediente, ver un documento y decidir
+  por qué. La cola solo muestra iniciales y el nivel de riesgo, no datos personales; abrir un expediente, ver un documento y decidir
   queda en un registro de accesos encadenado con hashes. Los antecedentes judiciales (Policía) y
   disciplinarios (Procuraduría) se consultan por cédula con un botón, a través de Verifik, con la
   autorización de la persona; sin token, la demo usa resultados simulados y lo dice. Para otras
@@ -154,6 +171,21 @@ El primero muestra que el tesoro de la fundación tiene KYB verificado; el segun
 revocado por el consejo ya no puede donar. Para repetir toda la historia con contratos y cuentas
 nuevos: `scripts/demo-identity.sh` (Stellar CLI 27). Las pruebas: `make test` (contratos),
 `npm test` en `services/sep12-kyc-server` y en `examples/identity-check`.
+
+### Límites que declaramos
+
+- **Los cuatro ojos los aplica el verificador, no el contrato.** `identity-registry` acepta la
+  firma de un verificador acreditado; que dos oficiales distintos aprueben antes de firmar es una
+  regla del servidor de referencia, que queda registrada en la evidencia sellada.
+- **El registro de accesos no está anclado en cadena.** Sus hashes encadenados delatan una línea
+  borrada o cambiada, pero quien controle el disco podría reescribirlo entero. Anclar su último
+  hash en testnet sería el siguiente paso.
+- **Los oficiales entran con tokens fijos**, sin SEP-10 ni segundo factor. En producción
+  entrarían con su propia cuenta y MFA.
+- **El dominio del verificador en testnet es de ejemplo** (`kyc.example.org` en
+  `deployments/testnet.json`): hasta tener la demo publicada, su `stellar.toml` no se puede
+  consultar desde ese dominio.
+- **Antecedentes por cédula:** sin token de Verifik, los resultados son simulados y la app lo dice.
 
 ## Proof of Spend
 
