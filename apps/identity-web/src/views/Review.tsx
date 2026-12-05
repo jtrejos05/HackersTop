@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import {
   accessLog,
+  backgroundCheck,
   decide,
   fileUrl,
   listCustomers,
@@ -9,6 +10,7 @@ import {
   openCustomer,
   revoke,
   type AccessEntry,
+  type BackgroundCheck,
   type Officer,
   type OfficerCustomer,
   type QueueItem,
@@ -211,6 +213,7 @@ export function Review() {
             stamp={`${current.status}${current.updated_at}${current.approvals.length}`}
             token={token}
             officer={who?.name}
+            checks={who?.background_checks ?? null}
             required={who?.approvals_required ?? 1}
             onChange={async (status) => {
               // Follow the file to its new list, so the officer sees what happened on chain.
@@ -280,6 +283,7 @@ function Dossier(props: {
   stamp: string;
   token: string;
   officer?: string;
+  checks: Officer["background_checks"];
   required: number;
   onChange: (status: string) => Promise<void>;
 }) {
@@ -304,12 +308,14 @@ function DossierBody({
   c,
   token,
   officer,
+  checks,
   required,
   onChange,
 }: {
   c: OfficerCustomer;
   token: string;
   officer?: string;
+  checks: Officer["background_checks"];
   required: number;
   onChange: (status: string) => Promise<void>;
 }) {
@@ -318,6 +324,7 @@ function DossierBody({
   const [reason, setReason] = useState("fraud");
   const [error, setError] = useState<string>();
   const [rejecting, setRejecting] = useState(false);
+  const [checksRun, setChecksRun] = useState(0);
 
   async function act(label: string, fn: () => Promise<{ status?: string }>) {
     setBusy(label);
@@ -379,6 +386,8 @@ function DossierBody({
           ? `Autorizó el tratamiento de datos (Ley 1581 de 2012, versión ${c.consent.version}) el ${when(c.consent.at)}`
           : "Sin autorización de tratamiento de datos registrada."}
       </p>
+
+      {checks && <Background c={c} token={token} checks={checks} onChecked={() => setChecksRun((n) => n + 1)} />}
 
       <ManualChecks c={c} />
 
@@ -468,7 +477,7 @@ function DossierBody({
           </div>
         </form>
       )}
-      <Access token={token} id={c.id} stamp={`${c.status}${c.updated_at}`} />
+      <Access token={token} id={c.id} stamp={`${c.status}${c.updated_at}${checksRun}`} />
 
       {c.status === "ACCEPTED" && active.length > 0 && (
         <form
@@ -595,6 +604,86 @@ function ManualChecks({ c }: { c: OfficerCustomer }) {
   );
 }
 
+const SOURCES: Record<string, string> = {
+  policia: "Policía Nacional, antecedentes judiciales",
+  procuraduria: "Procuraduría, antecedentes disciplinarios",
+};
+
+const OUTCOME: Record<string, string> = {
+  clear: "Sin antecedentes",
+  records: "Registra antecedentes",
+  unavailable: "Sin respuesta",
+};
+
+/** Judicial and disciplinary records through the server's provider; the officer decides, the check informs. */
+function Background({
+  c,
+  token,
+  checks,
+  onChecked,
+}: {
+  c: OfficerCustomer;
+  token: string;
+  checks: NonNullable<Officer["background_checks"]>;
+  onChecked: () => void;
+}) {
+  const [check, setCheck] = useState<BackgroundCheck | undefined>(c.background);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const checkable = ["cedula_ciudadania", "cedula_extranjeria", "passport"].includes(c.fields.id_type ?? "");
+  if (!checkable) return null;
+  const stale = check && check.document.number !== c.fields.id_number;
+
+  async function run() {
+    setBusy(true);
+    setError(undefined);
+    try {
+      setCheck(await backgroundCheck(token, c.id));
+      onChecked();
+    } catch (e) {
+      setError(apiMessage((e as Error).message));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="background">
+      <h3>Antecedentes {checks.simulated && <span className="simulated">Simulado</span>}</h3>
+      <p className="muted">
+        {checks.simulated
+          ? "Este servidor no tiene proveedor configurado: los resultados son de demostración. Con un token de Verifik, la consulta es real."
+          : "Consulta real a través de Verifik, con la autorización que la persona dio al enviar su expediente. Cada consulta tiene costo y queda en el registro de accesos."}
+      </p>
+      {check && !stale && (
+        <>
+          <ul className="background__results">
+            {check.results.map((r) => (
+              <li key={r.source} className={`outcome outcome--${r.status}`}>
+                <strong>{SOURCES[r.source] ?? r.source}:</strong> {OUTCOME[r.status]}.{" "}
+                <span className="muted">{r.summary}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="muted">
+            Consultado por {check.by} el {when(check.at)}
+          </p>
+        </>
+      )}
+      {error && <p className="notice notice--bad">{error}</p>}
+      {c.status === "PROCESSING" && (
+        <button type="button" className="btn btn--quiet" disabled={busy || !c.consent} onClick={() => void run()}>
+          {busy
+            ? "Consultando…"
+            : check && !stale
+              ? "Consultar de nuevo"
+              : `Consultar antecedentes de ${c.fields.id_number}`}
+        </button>
+      )}
+    </section>
+  );
+}
+
 const ACTIONS: Record<AccessEntry["action"], string> = {
   view: "abrió el expediente",
   view_file: "vio un documento",
@@ -602,6 +691,7 @@ const ACTIONS: Record<AccessEntry["action"], string> = {
   approve: "aprobó",
   reject: "rechazó",
   revoke: "revocó la constancia",
+  background_check: "consultó antecedentes",
   erased_by_customer: "la persona borró sus datos",
 };
 

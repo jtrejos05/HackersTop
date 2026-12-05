@@ -9,6 +9,7 @@ import request from "supertest";
 
 import { kybSubjectRef } from "../src/attestation.js";
 import { loadConfig, parseOfficers } from "../src/config.js";
+import { DEMO_RECORDS_ID } from "../src/background.js";
 import { CONSENT_VERSION } from "../src/fields.js";
 import { DryRunRegistry, type Claim } from "../src/registry.js";
 import { createApp } from "../src/server.js";
@@ -733,4 +734,49 @@ test("the donation certificate data goes only to the verified account itself", a
   const other = { Authorization: `Bearer ${await login(app, Keypair.random())}` };
   await request(app).get("/customer/certificate").set(other).expect(404);
   await request(app).get("/customer/certificate").expect(403);
+});
+
+test("an officer runs a background check: it needs the authorization, is logged, and goes into the evidence", async () => {
+  const { app } = setup();
+  const auth = { Authorization: `Bearer ${await login(app, Keypair.random())}` };
+  const { body } = await request(app)
+    .put("/customer")
+    .set(auth)
+    .send({ ...donorFields, id_number: DEMO_RECORDS_ID })
+    .expect(202);
+  await request(app).post(`/admin/customers/${body.id}/background-check`).expect(401);
+  const check = await request(app)
+    .post(`/admin/customers/${body.id}/background-check`)
+    .set("Authorization", OFFICER)
+    .expect(200);
+  assert.equal(check.body.provider, "demo");
+  assert.equal(check.body.simulated, true);
+  assert.equal(check.body.by, "Ana Officer");
+  assert.deepEqual(
+    check.body.results.map((r: { source: string; status: string }) => [r.source, r.status]),
+    [
+      ["policia", "records"],
+      ["procuraduria", "records"],
+    ],
+  );
+  assert.equal((await detail(app, body.id)).background.results.length, 2);
+  const me = await request(app).get("/admin/me").set("Authorization", OFFICER).expect(200);
+  assert.deepEqual(me.body.background_checks, { provider: "demo", simulated: true });
+
+  await approveTwice(app, body.id);
+  const { record } = (
+    await request(app).get(`/admin/customers/${body.id}/evidence`).set("Authorization", OFFICER).expect(200)
+  ).body;
+  assert.equal(record.background.document.number, DEMO_RECORDS_ID);
+  const access = await request(app).get(`/admin/customers/${body.id}/access`).set("Authorization", OFFICER).expect(200);
+  assert.ok(access.body.entries.some((e: { action: string; by: string }) => e.action === "background_check" && e.by === "Ana Officer"));
+
+  // Without an authorization on file, no check.
+  const other = { Authorization: `Bearer ${await login(app, Keypair.random())}` };
+  const { data_consent: _, ...noConsent } = donorFields;
+  const second = (await request(app).put("/customer").set(other).send(noConsent).expect(202)).body.id;
+  await request(app)
+    .post(`/admin/customers/${second}/background-check`)
+    .set("Authorization", OFFICER)
+    .expect(409);
 });

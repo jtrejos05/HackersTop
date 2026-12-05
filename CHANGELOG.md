@@ -28,6 +28,10 @@ All notable changes to this project are documented here. The format follows
 - `services/sep12-kyc-server`: screening against OFAC SDN and the UN consolidated list, from a
   dated snapshot (`sanctions/`, `npm run sanctions:update`), by name and by Colombian cédula or
   NIT; the evidence record names the lists and their dates (`screened_against`).
+- `services/sep12-kyc-server`: background checks by id number (Policía judicial records,
+  Procuraduría disciplinary records) that an officer runs through Verifik (`VERIFIK_TOKEN`) or a
+  simulated provider; they need the customer's authorization, are logged, and go into the
+  evidence record (`background`). The web app shows them in the review.
 - `services/sep12-kyc-server`: due diligence. Declarations of origin of funds and PEP status,
   a versioned data processing authorization recorded with its date, beneficial owners for
   foundations (screened by name and cédula), a risk rating that sends high-risk files to

@@ -12,6 +12,7 @@ import { join } from "node:path";
 
 import { sha256Hex, type EvidenceRecord } from "./attestation.js";
 import type { Kind } from "./fields.js";
+import type { BackgroundCheck } from "./background.js";
 import type { Risk } from "./risk.js";
 import { AccessLog } from "./audit.js";
 import type { Vault } from "./vault.js";
@@ -61,6 +62,8 @@ export interface Customer {
   decidedBy?: string;
   /** When the customer accepted which version of the data processing authorization. */
   consent?: { version: string; at: string };
+  /** Last background check an officer ran (Policía, Procuraduría). */
+  background?: BackgroundCheck;
   /** Risk rating from the last automatic checks. */
   risk?: Risk;
   /** Approvals of the current review; cleared whenever the data changes. */

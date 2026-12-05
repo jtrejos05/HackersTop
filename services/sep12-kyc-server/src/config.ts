@@ -1,3 +1,4 @@
+import { backgroundProvider, type BackgroundProvider } from "./background.js";
 import { Keypair, Networks } from "@stellar/stellar-sdk";
 import { createHash } from "node:crypto";
 
@@ -51,6 +52,8 @@ export interface Config {
   watchlist: string[];
   /** OFAC SDN and UN consolidated lists, from a dated snapshot (`SANCTIONS_FILE`). */
   sanctions: SanctionsList;
+  /** Background checks by id number (background.ts); undefined with `BACKGROUND_CHECKS=off`. */
+  background?: BackgroundProvider;
   soroban?: SorobanConfig;
   /** Optional folder of a built web app (apps/identity-web/dist) served at `/`. */
   webDir?: string;
@@ -130,6 +133,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       .map((s) => s.trim().toLowerCase())
       .filter(Boolean),
     sanctions: SanctionsList.load(env.SANCTIONS_FILE || BUNDLED_SNAPSHOT),
+    background: backgroundProvider(env),
     soroban,
     webDir: env.WEB_DIR || undefined,
   };

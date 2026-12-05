@@ -1,3 +1,4 @@
+import { docTypeOf } from "./background.js";
 import { Keypair, StrKey } from "@stellar/stellar-sdk";
 import { timingSafeEqual } from "node:crypto";
 import { resolve } from "node:path";
@@ -272,6 +273,7 @@ export function createApp({ config, store, registry }: Deps) {
       warnings: c.warnings,
       risk: c.risk ?? { level: "low", reasons: [] },
       consent: c.consent,
+      background: c.background,
       approvals: c.approvals ?? [],
       attestations: c.attestations,
       created_at: c.createdAt,
@@ -291,6 +293,9 @@ export function createApp({ config, store, registry }: Deps) {
       name: res.locals.officer,
       approvals_required: config.approvals,
       sanctions_lists: config.sanctions.sources.map(({ list, published, entries }) => ({ list, published, entries })),
+      background_checks: config.background
+        ? { provider: config.background.name, simulated: config.background.simulated }
+        : null,
     });
   });
 
@@ -313,6 +318,33 @@ export function createApp({ config, store, registry }: Deps) {
     if (!f) throw new HttpError(404, "File not found");
     store.access.record(res.locals.officer, "view_file", c!.id, String(req.params.field));
     res.type(f.mimetype).set("Cache-Control", "no-store").send(store.readFile(f));
+  });
+
+  /**
+   * Judicial and disciplinary records of the person, through the configured
+   * provider (background.ts). Needs the customer's authorization; logged.
+   */
+  app.post("/admin/customers/:id/background-check", officer, oneAtATime, async (req, res) => {
+    const c = store.get(String(req.params.id));
+    if (!c) throw new HttpError(404, "Customer not found");
+    const provider = config.background;
+    if (!provider) throw new HttpError(409, "Background checks are off on this server");
+    if (!c.consent) throw new HttpError(409, "The customer has not authorized the processing of their data");
+    const type = docTypeOf(c.fields.id_type);
+    const number = (c.fields.id_number ?? "").replace(/[.\s-]/g, "");
+    if (!type || !number) throw new HttpError(409, "Only a Colombian cédula, a cédula de extranjería or a passport can be checked");
+    const results = await provider.check(type, number);
+    c.background = {
+      at: new Date().toISOString(),
+      by: res.locals.officer,
+      provider: provider.name,
+      simulated: provider.simulated,
+      document: { type, number: c.fields.id_number! },
+      results,
+    };
+    store.save(c);
+    store.access.record(res.locals.officer, "background_check", c.id, provider.name);
+    res.json(c.background);
   });
 
   app.post("/admin/customers/:id/decision", officer, oneAtATime, async (req, res) => {

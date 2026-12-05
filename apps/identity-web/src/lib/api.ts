@@ -57,6 +57,7 @@ export interface OfficerCustomer {
   status: CustomerStatus;
   risk: { level: RiskLevel; reasons: string[] };
   consent?: { version: string; at: string };
+  background?: BackgroundCheck;
   fields: Record<string, string>;
   files: Record<string, { sha256: string; size: number; mimetype: string }>;
   field_errors: Record<string, string>;
@@ -148,6 +149,21 @@ export interface Officer {
   approvals_required: number;
   /** The sanctions lists the server screens against, with their publication dates. */
   sanctions_lists: { list: string; published: string; entries: number }[];
+  /** Who runs background checks, or null when they are off. */
+  background_checks: { provider: string; simulated: boolean } | null;
+}
+
+export interface BackgroundCheck {
+  at: string;
+  by: string;
+  provider: string;
+  simulated: boolean;
+  document: { type: string; number: string };
+  results: { source: "policia" | "procuraduria"; status: "clear" | "records" | "unavailable"; summary: string }[];
+}
+
+export function backgroundCheck(token: string, id: string): Promise<BackgroundCheck> {
+  return call(`/admin/customers/${id}/background-check`, { method: "POST", headers: officer(token) });
 }
 
 export function me(token: string): Promise<Officer> {
@@ -165,7 +181,15 @@ export function openCustomer(token: string, id: string): Promise<OfficerCustomer
 export interface AccessEntry {
   at: string;
   by: string;
-  action: "view" | "view_file" | "view_evidence" | "approve" | "reject" | "revoke" | "erased_by_customer";
+  action:
+    | "view"
+    | "view_file"
+    | "view_evidence"
+    | "approve"
+    | "reject"
+    | "revoke"
+    | "background_check"
+    | "erased_by_customer";
   detail?: string;
   hash: string;
 }
