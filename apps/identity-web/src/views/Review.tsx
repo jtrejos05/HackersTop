@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 
-import { decide, fileUrl, listCustomers, revoke, type OfficerCustomer } from "../lib/api";
+import { decide, fileUrl, listCustomers, me, revoke, type OfficerCustomer } from "../lib/api";
 import { txUrl } from "../lib/config";
 import { apiMessage, COUNTRIES, dateEs, FIELD_LABELS, ID_TYPES, shortAddr } from "../lib/text";
 
@@ -31,14 +31,27 @@ export function Review() {
   const [token, setToken] = useState(() => sessionStorage.getItem(TOKEN) ?? "");
   const [draft, setDraft] = useState("");
   const [customers, setCustomers] = useState<OfficerCustomer[]>();
+  const [who, setWho] = useState<{
+    name: string;
+    approvals_required: number;
+  }>();
   const [queue, setQueue] = useState<string>("PROCESSING");
   const [selected, setSelected] = useState<string>();
   const [error, setError] = useState<string>();
 
+  const signOut = () => {
+    sessionStorage.removeItem(TOKEN);
+    setToken("");
+    setDraft("");
+    setWho(undefined);
+    setCustomers(undefined);
+  };
+
   const load = useCallback(async () => {
     if (!token) return;
     try {
-      const list = await listCustomers(token);
+      const [officer, list] = await Promise.all([me(token), listCustomers(token)]);
+      setWho(officer);
       setCustomers(list.sort((a, b) => b.updated_at.localeCompare(a.updated_at)));
       setError(undefined);
     } catch (e) {
@@ -46,6 +59,7 @@ export function Review() {
       if (/token/i.test((e as Error).message)) {
         sessionStorage.removeItem(TOKEN);
         setToken("");
+        setWho(undefined);
         setCustomers(undefined);
       }
     }
@@ -62,7 +76,10 @@ export function Review() {
       <div className="page page--review">
         <header className="pagehead">
           <h1>Revisión de cumplimiento</h1>
-          <p>Aquí el oficial del verificador revisa cada expediente y decide. Al aprobar, la constancia queda en Stellar.</p>
+          <p>
+            Aquí los oficiales del verificador revisan cada expediente y deciden. Cuando dos lo aprueban, la constancia
+            queda en Stellar.
+          </p>
         </header>
         <form
           className="panel signin"
@@ -73,9 +90,16 @@ export function Review() {
           }}
         >
           <label htmlFor="officer">Token del oficial</label>
-          <input id="officer" type="password" value={draft} onChange={(e) => setDraft(e.target.value)} autoComplete="off" />
+          <input
+            id="officer"
+            type="password"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            autoComplete="off"
+          />
           <p className="field__hint">
-            En la demo es <span className="hash">demo-oficial</span> (lo define <span className="hash">scripts/demo-web.sh</span>).
+            Cada expediente necesita la aprobación de dos oficiales distintos. En la demo son Ana Gómez, con{" "}
+            <span className="hash">demo-oficial</span>, y Luis Pérez, con <span className="hash">demo-oficial-2</span>.
           </p>
           {error && <p className="notice notice--bad">{error}</p>}
           <button className="btn btn--primary" disabled={!draft}>
@@ -93,7 +117,19 @@ export function Review() {
     <div className="page page--review">
       <header className="pagehead">
         <h1>Revisión de cumplimiento</h1>
-        <p>Revisa cada expediente y decide. Al aprobar, el verificador firma la constancia en Stellar.</p>
+        <p>
+          {who?.approvals_required === 1
+            ? "Revisa cada expediente y decide. Al aprobar, el verificador firma la constancia en Stellar."
+            : "Revisa cada expediente y decide. Cuando dos oficiales distintos lo aprueban, el verificador firma la constancia en Stellar."}
+        </p>
+        {who && (
+          <p className="whoami">
+            Revisas como <strong>{who.name}</strong>.{" "}
+            <button type="button" className="link" onClick={signOut}>
+              Entrar como otro oficial
+            </button>
+          </p>
+        )}
       </header>
       {error && <p className="notice notice--bad">{error}</p>}
       <div className="desk">
@@ -144,6 +180,8 @@ export function Review() {
             key={current.id}
             c={current}
             token={token}
+            officer={who?.name}
+            required={who?.approvals_required ?? 1}
             onChange={async (status) => {
               // Follow the file to its new list, so the officer sees what happened on chain.
               setQueue(status);
@@ -164,20 +202,36 @@ function displayName(c: OfficerCustomer): string {
   return f["organization.name"] ?? ([f.first_name, f.last_name].filter(Boolean).join(" ") || shortAddr(c.account));
 }
 
+/** "5 dic 2026, 1:05 a. m." as a sentence: always ends with exactly one period. */
+function when(iso: string): string {
+  const s = new Date(iso).toLocaleString("es-CO", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+  return s.endsWith(".") ? s : `${s}.`;
+}
+
 function display(k: string, v: string): string {
   if (k === "id_type") return ID_TYPES[v] ?? v;
   if (k.endsWith("country_code")) return COUNTRIES[v] ?? v;
-  if (k === "birth_date") return new Date(`${v}T12:00:00`).toLocaleDateString("es-CO", { dateStyle: "long" });
+  if (k === "birth_date")
+    return new Date(`${v}T12:00:00`).toLocaleDateString("es-CO", {
+      dateStyle: "long",
+    });
   return v;
 }
 
 function Dossier({
   c,
   token,
+  officer,
+  required,
   onChange,
 }: {
   c: OfficerCustomer;
   token: string;
+  officer?: string;
+  required: number;
   onChange: (status: string) => Promise<void>;
 }) {
   const [busy, setBusy] = useState<string>();
@@ -200,6 +254,9 @@ function Dossier({
   }
 
   const active = c.attestations.filter((a) => !a.revoked);
+  const approvals = c.approvals ?? [];
+  const approvedByMe = approvals.some((a) => a.officer === officer);
+  const last = approvals.length + 1 >= required;
 
   return (
     <article className="dossier" aria-label={`Expediente de ${displayName(c)}`}>
@@ -207,7 +264,7 @@ function Dossier({
         <h2>{displayName(c)}</h2>
         <p className="muted">
           {TYPE_NAMES[c.type] ?? c.type}. Cuenta <span className="hash">{shortAddr(c.account)}</span>. Recibido el{" "}
-          {new Date(c.created_at).toLocaleString("es-CO", { dateStyle: "medium", timeStyle: "short" })}.
+          {when(c.created_at)}
         </p>
       </header>
 
@@ -238,6 +295,23 @@ function Dossier({
         </div>
       )}
 
+      {required > 1 && (c.status === "PROCESSING" || approvals.length > 0) && (
+        <div className="approvals">
+          <p>
+            <strong>
+              Aprobaciones: {Math.min(approvals.length, required)} de {required}
+            </strong>
+            {approvals.length > 0 && `. ${approvals.map((a) => `${a.officer}, ${when(a.at)}`).join(" ")}`}
+          </p>
+          {c.status === "PROCESSING" && approvedByMe && (
+            <p className="muted">
+              Ya aprobaste este expediente. Falta la aprobación de otro oficial; para darla en la demo, usa «Entrar como
+              otro oficial» arriba.
+            </p>
+          )}
+        </div>
+      )}
+
       {c.attestations.length > 0 && (
         <ul className="ledger">
           {c.attestations.map((a) => (
@@ -259,13 +333,21 @@ function Dossier({
 
       {c.status === "PROCESSING" && !rejecting && (
         <div className="actions">
-          <button
-            className="btn btn--primary"
-            disabled={!!busy}
-            onClick={() => void act("accept", () => decide(token, c.id, "ACCEPTED"))}
-          >
-            {busy === "accept" ? "Firmando la constancia en Stellar…" : "Aprobar y registrar en Stellar"}
-          </button>
+          {!approvedByMe && (
+            <button
+              className="btn btn--primary"
+              disabled={!!busy}
+              onClick={() => void act("accept", () => decide(token, c.id, "ACCEPTED"))}
+            >
+              {busy === "accept"
+                ? last
+                  ? "Firmando la constancia en Stellar…"
+                  : "Aprobando…"
+                : last
+                  ? "Aprobar y registrar en Stellar"
+                  : `Aprobar (1 de ${required})`}
+            </button>
+          )}
           <button className="btn btn--quiet" disabled={!!busy} onClick={() => setRejecting(true)}>
             Rechazar
           </button>
@@ -296,7 +378,10 @@ function Dossier({
           className="actions actions--stack"
           onSubmit={(e) => {
             e.preventDefault();
-            void act("revoke", async () => ({ ...(await revoke(token, c.id, reason)), status: "REJECTED" }));
+            void act("revoke", async () => ({
+              ...(await revoke(token, c.id, reason)),
+              status: "REJECTED",
+            }));
           }}
         >
           <label htmlFor="reason">Revocar la constancia</label>
