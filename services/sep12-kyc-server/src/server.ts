@@ -109,6 +109,29 @@ export function createApp({ config, store, registry }: Deps) {
     res.json(view(store.find(a.account, a.memo, type), type));
   });
 
+  /**
+   * Who the verified customer is, for the donation certificate (art. 125-2
+   * Estatuto Tributario asks for the donor's name and id). Only the account's
+   * own accepted file, only to the account itself: its right of access under
+   * Ley 1581. Not part of SEP-12.
+   */
+  app.get("/customer/certificate", signed, (_req, res) => {
+    const a = auth(res);
+    const c = store.ofAccount(a.account, a.memo).find((x) => x.status === "ACCEPTED");
+    if (!c) throw new HttpError(404, "No accepted file for this account");
+    const f = c.fields;
+    const org = customerType(c.type)!.kind === "Kyb";
+    res.set("Cache-Control", "no-store").json({
+      kind: org ? "Kyb" : "Kyc",
+      level: customerType(c.type)!.level,
+      name: org ? f["organization.name"] : [f.first_name, f.last_name].join(" "),
+      document: org
+        ? { type: "nit", number: f["organization.registration_number"] }
+        : { type: f.id_type, number: f.id_number },
+      evidence_hash: c.attestations.find((x) => !x.revoked)?.evidenceHash,
+    });
+  });
+
   app.put("/customer", signed, upload.any(), async (req, res) => {
     const a = auth(res);
     const body = (req.body ?? {}) as Record<string, unknown>;

@@ -718,3 +718,19 @@ test("the queue shows no personal data, and every opening and decision lands in 
   access = await request(reopened).get(`/admin/customers/${body.id}/access`).set("Authorization", OFFICER).expect(200);
   assert.equal(access.body.chain_intact, false);
 });
+
+test("the donation certificate data goes only to the verified account itself", async () => {
+  const { app } = setup();
+  const donor = Keypair.random();
+  const auth = { Authorization: `Bearer ${await login(app, donor)}` };
+  const { body } = await request(app).put("/customer").set(auth).send(donorFields).expect(202);
+  await request(app).get("/customer/certificate").set(auth).expect(404);
+  await approveTwice(app, body.id);
+  const cert = await request(app).get("/customer/certificate").set(auth).expect(200);
+  assert.equal(cert.body.name, `${donorFields.first_name} ${donorFields.last_name}`);
+  assert.deepEqual(cert.body.document, { type: "cedula_ciudadania", number: donorFields.id_number });
+  assert.match(cert.body.evidence_hash, /^[0-9a-f]{64}$/);
+  const other = { Authorization: `Bearer ${await login(app, Keypair.random())}` };
+  await request(app).get("/customer/certificate").set(other).expect(404);
+  await request(app).get("/customer/certificate").expect(403);
+});
