@@ -289,6 +289,7 @@ textarea:focus-visible {
 
 .demobar {
   margin: 0;
+  max-width: none;
   padding: 0.5rem 1rem;
   text-align: center;
   background: #fff4d6;
