@@ -20,6 +20,12 @@ export interface FileRef {
   mimetype: string;
 }
 
+/** An officer's approval of a file in review. */
+export interface Approval {
+  officer: string;
+  at: string;
+}
+
 /** One attestation this server sent to identity-registry. */
 export interface OnChainAttestation {
   subject: string;
@@ -48,6 +54,8 @@ export interface Customer {
   updatedAt: string;
   decidedAt?: string;
   decidedBy?: string;
+  /** Approvals of the current review; cleared whenever the data changes. */
+  approvals?: Approval[];
   evidence?: EvidenceRecord;
   attestations: OnChainAttestation[];
 }

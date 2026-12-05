@@ -8,7 +8,7 @@ import multer from "multer";
 import { hashToken, type Config } from "./config.js";
 import {
   HttpError,
-  accept,
+  approve,
   notify,
   recompute,
   reject,
@@ -134,6 +134,8 @@ export function createApp({ config, store, registry }: Deps) {
       // back to review, and the chain must not keep saying "verified" meanwhile.
       await revokeAll(c, "updated", registry);
     }
+    // Approvals were given to the data reviewed; new data starts a new review.
+    if (snapshot(c) !== submitted) c.approvals = [];
     recompute(c, config);
     store.save(c);
     if (c.status !== before) await notify(c, config);
@@ -216,12 +218,31 @@ export function createApp({ config, store, registry }: Deps) {
           files: c.files,
           field_errors: c.fieldErrors,
           warnings: c.warnings,
+          approvals: c.approvals ?? [],
           attestations: c.attestations,
           created_at: c.createdAt,
           updated_at: c.updatedAt,
         })),
     );
   });
+
+  /** Who this token belongs to, and how many officers must approve a file. */
+  app.get("/admin/me", officer, (_req, res) => {
+    res.json({ name: res.locals.officer, approvals_required: config.approvals });
+  });
+
+  // One decision per file at a time: two approvals racing could attest twice.
+  const deciding = new Set<string>();
+  const oneAtATime = (req: Request, res: Response, next: NextFunction) => {
+    const id = String(req.params.id);
+    if (deciding.has(id)) {
+      res.status(409).json({ error: "Another decision on this file is in progress" });
+      return;
+    }
+    deciding.add(id);
+    res.on("close", () => deciding.delete(id));
+    next();
+  };
 
   app.get("/admin/customers/:id/files/:field", officer, (req, res) => {
     const c = store.get(String(req.params.id));
@@ -230,12 +251,12 @@ export function createApp({ config, store, registry }: Deps) {
     res.type(f.mimetype).sendFile(store.filePath(f), { root: process.cwd() });
   });
 
-  app.post("/admin/customers/:id/decision", officer, async (req, res) => {
+  app.post("/admin/customers/:id/decision", officer, oneAtATime, async (req, res) => {
     const c = store.get(String(req.params.id));
     if (!c) throw new HttpError(404, "Customer not found");
     const decision = String(req.body?.decision ?? "");
     if (decision === "ACCEPTED") {
-      await accept(c, res.locals.officer, config, store, registry);
+      await approve(c, res.locals.officer, config, store, registry);
     } else if (decision === "REJECTED") {
       reject(c, res.locals.officer, String(req.body?.message ?? ""), store);
       // Nothing should be active by now; revoke anyway, so a rejected file
@@ -245,11 +266,17 @@ export function createApp({ config, store, registry }: Deps) {
     } else {
       throw new HttpError(400, "decision must be ACCEPTED or REJECTED");
     }
-    await notify(c, config);
-    res.json({ id: c.id, status: c.status, attestations: c.attestations });
+    if (c.status !== "PROCESSING") await notify(c, config);
+    res.json({
+      id: c.id,
+      status: c.status,
+      approvals: c.approvals ?? [],
+      approvals_required: config.approvals,
+      attestations: c.attestations,
+    });
   });
 
-  app.post("/admin/customers/:id/revoke", officer, async (req, res) => {
+  app.post("/admin/customers/:id/revoke", officer, oneAtATime, async (req, res) => {
     const c = store.get(String(req.params.id));
     if (!c) throw new HttpError(404, "Customer not found");
     const reason = String(req.body?.reason ?? "");

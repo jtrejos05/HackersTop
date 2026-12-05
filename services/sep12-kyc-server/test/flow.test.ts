@@ -30,8 +30,25 @@ function setup(treasuryAdmins: Record<string, string[]> = {}, registry = new Dry
   return { app, registry };
 }
 
+type App = ReturnType<typeof setup>["app"];
+
+/** Four eyes: the first officer approves, the second one's approval decides. */
+async function approveTwice(app: App, id: string, status = 200) {
+  const first = await request(app)
+    .post(`/admin/customers/${id}/decision`)
+    .set("Authorization", OFFICER)
+    .send({ decision: "ACCEPTED" })
+    .expect(200);
+  assert.equal(first.body.status, "PROCESSING", "one approval is not enough");
+  return request(app)
+    .post(`/admin/customers/${id}/decision`)
+    .set("Authorization", SECOND_OFFICER)
+    .send({ decision: "ACCEPTED" })
+    .expect(status);
+}
+
 /** SEP-10: fetch a challenge, sign it with the account's key, get a token. */
-async function login(app: ReturnType<typeof setup>["app"], kp: Keypair): Promise<string> {
+async function login(app: App, kp: Keypair): Promise<string> {
   const challenge = await request(app).get("/auth").query({ account: kp.publicKey() }).expect(200);
   const tx = TransactionBuilder.fromXDR(challenge.body.transaction, challenge.body.network_passphrase);
   tx.sign(kp);
@@ -86,11 +103,7 @@ test("a donor goes from NEEDS_INFO to an attestation on chain", async () => {
   assert.equal(res.body.status, "PROCESSING");
   assert.equal(registry.calls.length, 0, "nothing is attested before an officer decides");
 
-  res = await request(app)
-    .post(`/admin/customers/${id}/decision`)
-    .set("Authorization", OFFICER)
-    .send({ decision: "ACCEPTED" })
-    .expect(200);
+  res = await approveTwice(app, id);
   assert.equal(res.body.status, "ACCEPTED");
   assert.deepEqual(registry.calls, [`attest ${donor.publicKey()} Kyc 1`]);
   const att = res.body.attestations[0];
@@ -117,11 +130,7 @@ test("a foundation is verified together with its treasury", async () => {
     .set(auth)
     .send({ ...foundationFields, stellar_treasury: treasury })
     .expect(202);
-  await request(app)
-    .post(`/admin/customers/${res.body.id}/decision`)
-    .set("Authorization", OFFICER)
-    .send({ decision: "ACCEPTED" })
-    .expect(200);
+  await approveTwice(app, res.body.id);
   assert.deepEqual(registry.calls, [`attest ${rep.publicKey()} Kyb 1`, `attest ${treasury} Kyb 1`]);
 
   // A donor checks the foundation: the treasury is verified, and its
@@ -141,11 +150,7 @@ test("a treasury is only attested for one of its admins", async () => {
     .set(auth)
     .send({ ...foundationFields, stellar_treasury: treasury })
     .expect(202);
-  const decision = await request(app)
-    .post(`/admin/customers/${res.body.id}/decision`)
-    .set("Authorization", OFFICER)
-    .send({ decision: "ACCEPTED" })
-    .expect(409);
+  const decision = await approveTwice(app, res.body.id, 409);
   assert.match(decision.body.error, /not an admin/);
   assert.equal(registry.calls.length, 0);
 });
@@ -233,11 +238,7 @@ test("deleting a customer erases its data and revokes its attestation", async ()
   const donor = Keypair.random();
   const auth = { Authorization: `Bearer ${await login(app, donor)}` };
   const res = await request(app).put("/customer").set(auth).send(donorFields).expect(202);
-  await request(app)
-    .post(`/admin/customers/${res.body.id}/decision`)
-    .set("Authorization", OFFICER)
-    .send({ decision: "ACCEPTED" })
-    .expect(200);
+  await approveTwice(app, res.body.id);
 
   await request(app).delete(`/customer/${Keypair.random().publicKey()}`).set(auth).expect(404);
   await request(app).delete(`/customer/${donor.publicKey()}`).set(auth).expect(200);
@@ -255,13 +256,7 @@ test("changing an accepted file revokes its attestation until a new review", asy
   const auth = { Authorization: `Bearer ${await login(app, donor)}` };
   const res = await request(app).put("/customer").set(auth).send(donorFields).expect(202);
   const id = res.body.id as string;
-  const decide = (decision: string) =>
-    request(app)
-      .post(`/admin/customers/${id}/decision`)
-      .set("Authorization", OFFICER)
-      .send({ decision })
-      .expect(200);
-  await decide("ACCEPTED");
+  await approveTwice(app, id);
 
   // Sending the same data again changes nothing.
   await request(app).put("/customer").set(auth).send(donorFields).expect(202);
@@ -282,7 +277,11 @@ test("changing an accepted file revokes its attestation until a new review", asy
   assert.equal(onChain.body.kyc, "Revoked");
 
   // Rejected after the change: it stays revoked, never verified.
-  await decide("REJECTED");
+  await request(app)
+    .post(`/admin/customers/${id}/decision`)
+    .set("Authorization", OFFICER)
+    .send({ decision: "REJECTED" })
+    .expect(200);
   onChain = await request(app).get(`/identity/${donor.publicKey()}`).expect(200);
   assert.equal(onChain.body.kyc, "Revoked");
   assert.equal(registry.calls.filter((c) => c.startsWith("revoke")).length, 1);
@@ -331,11 +330,92 @@ test("the evidence names the officer who owns the token, whatever the request sa
     .set("X-Officer", "Ana Officer")
     .send({ decision: "ACCEPTED" })
     .expect(200);
+  await request(app)
+    .post(`/admin/customers/${res.body.id}/decision`)
+    .set("Authorization", OFFICER)
+    .set("X-Officer", "Luis Officer")
+    .send({ decision: "ACCEPTED" })
+    .expect(200);
   const evidence = await request(app)
     .get(`/admin/customers/${res.body.id}/evidence`)
     .set("Authorization", OFFICER)
     .expect(200);
-  assert.equal(evidence.body.record.officer, "Luis Officer");
+  assert.deepEqual(evidence.body.record.officers, ["Luis Officer", "Ana Officer"]);
+});
+
+test("nothing is attested until a second, different officer approves", async () => {
+  const { app, registry } = setup();
+  const donor = Keypair.random();
+  const auth = { Authorization: `Bearer ${await login(app, donor)}` };
+  const { body } = await request(app).put("/customer").set(auth).send(donorFields).expect(202);
+  const decide = (officer: string, status: number) =>
+    request(app)
+      .post(`/admin/customers/${body.id}/decision`)
+      .set("Authorization", officer)
+      .send({ decision: "ACCEPTED" })
+      .expect(status);
+
+  const me = await request(app).get("/admin/me").set("Authorization", OFFICER).expect(200);
+  assert.deepEqual(me.body, { name: "Ana Officer", approvals_required: 2 });
+
+  let res = await decide(OFFICER, 200);
+  assert.equal(res.body.status, "PROCESSING");
+  assert.deepEqual(
+    res.body.approvals.map((a: { officer: string }) => a.officer),
+    ["Ana Officer"],
+  );
+  assert.equal(registry.calls.length, 0);
+
+  // The same officer cannot approve twice.
+  res = await decide(OFFICER, 409);
+  assert.match(res.body.error, /different officer/);
+  const view = await request(app).get("/customer").set(auth).expect(200);
+  assert.equal(view.body.status, "PROCESSING");
+
+  res = await decide(SECOND_OFFICER, 200);
+  assert.equal(res.body.status, "ACCEPTED");
+  assert.deepEqual(registry.calls, [`attest ${donor.publicKey()} Kyc 1`]);
+});
+
+test("new data drops the approvals given to the old data", async () => {
+  const { app, registry } = setup();
+  const auth = { Authorization: `Bearer ${await login(app, Keypair.random())}` };
+  const { body } = await request(app).put("/customer").set(auth).send(donorFields).expect(202);
+  const decide = (officer: string) =>
+    request(app)
+      .post(`/admin/customers/${body.id}/decision`)
+      .set("Authorization", officer)
+      .send({ decision: "ACCEPTED" })
+      .expect(200);
+
+  await decide(OFFICER);
+  // The same data again keeps the approval; a change drops it.
+  await request(app).put("/customer").set(auth).send(donorFields).expect(202);
+  let list = await request(app).get("/admin/customers").set("Authorization", OFFICER).expect(200);
+  assert.equal(list.body[0].approvals.length, 1);
+  await request(app)
+    .put("/customer")
+    .set(auth)
+    .send({ ...donorFields, id_number: "1020304051" })
+    .expect(202);
+  list = await request(app).get("/admin/customers").set("Authorization", OFFICER).expect(200);
+  assert.equal(list.body[0].approvals.length, 0);
+
+  const res = await decide(SECOND_OFFICER);
+  assert.equal(res.body.status, "PROCESSING", "one approval of the new data is not enough");
+  assert.equal(registry.calls.length, 0);
+});
+
+test("APPROVALS cannot ask for more officers than there are", () => {
+  const env = {
+    SIGNING_SECRET: Keypair.random().secret(),
+    JWT_SECRET: "jwt-secret",
+    OFFICERS: "Ana:token-aaa",
+    SUBJECT_HMAC_KEY: "subject-key",
+  };
+  assert.throws(() => loadConfig(env), /needs at least 2 officers/);
+  assert.equal(loadConfig({ ...env, APPROVALS: "1" }).approvals, 1);
+  assert.throws(() => loadConfig({ ...env, APPROVALS: "0" }), /1 or more/);
 });
 
 test("officers need distinct names and tokens of 8 or more characters", () => {
@@ -368,11 +448,7 @@ test("if the treasury cannot be attested, the representative's attestation is wi
     .send({ ...foundationFields, stellar_treasury: treasury })
     .expect(202);
 
-  await request(app)
-    .post(`/admin/customers/${res.body.id}/decision`)
-    .set("Authorization", OFFICER)
-    .send({ decision: "ACCEPTED" })
-    .expect(500);
+  await approveTwice(app, res.body.id, 500);
 
   assert.equal(await registry.status(rep.publicKey(), "Kyb"), "Revoked");
   assert.deepEqual(registry.calls, [`attest ${rep.publicKey()} Kyb 1`, `revoke ${rep.publicKey()} Kyb aborted`]);
@@ -381,4 +457,9 @@ test("if the treasury cannot be attested, the representative's attestation is wi
   assert.equal(c.status, "PROCESSING", "the file stays in review, to be accepted again");
   assert.equal(c.attestations.length, 1);
   assert.equal(c.attestations[0].revoked.reason, "aborted");
+  assert.deepEqual(
+    c.approvals.map((a: { officer: string }) => a.officer),
+    ["Ana Officer"],
+    "the failed approval is not kept",
+  );
 });

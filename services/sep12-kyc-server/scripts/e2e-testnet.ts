@@ -51,6 +51,7 @@ const TREASURY = process.env.TREASURY_ID ?? manifest.contracts["budget-treasury-
 const VERIFIER_SECRET = process.env.VERIFIER_SECRET;
 const EXPLORER = "https://stellar.expert/explorer/testnet/tx";
 const OFFICER = "Bearer e2e-officer";
+const SECOND_OFFICER = "Bearer e2e-second-officer";
 
 const sha256 = (s: string) => createHash("sha256").update(s).digest();
 const PROJECT = sha256("demo-project-comedor");
@@ -106,7 +107,7 @@ async function main() {
   const config = loadConfig({
     SIGNING_SECRET: Keypair.random().secret(),
     JWT_SECRET: randomBytes(32).toString("hex"),
-    OFFICERS: `e2e:${OFFICER.slice(7)}`,
+    OFFICERS: `e2e first:${OFFICER.slice(7)},e2e second:${SECOND_OFFICER.slice(7)}`,
     SUBJECT_HMAC_KEY: randomBytes(32).toString("hex"),
     HOME_DOMAIN: "kyc.e2e.test",
     DATA_DIR: mkdtempSync(join(tmpdir(), "sep12-e2e-")),
@@ -150,12 +151,19 @@ async function main() {
   const view = await request(app).get("/customer").set(auth).expect(200);
   console.log(`  ok   customer ${id}: ${view.body.status}`);
 
-  step("3. The officer accepts: attestation on chain");
-  const decided = await request(app)
-    .post(`/admin/customers/${id}/decision`)
-    .set("Authorization", OFFICER)
-    .send({ decision: "ACCEPTED" })
-    .expect(200);
+  step("3. Two officers approve (four eyes): attestation on chain");
+  const approve = (officer: string) =>
+    request(app)
+      .post(`/admin/customers/${id}/decision`)
+      .set("Authorization", officer)
+      .send({ decision: "ACCEPTED" })
+      .expect(200);
+  const first = await approve(OFFICER);
+  if (first.body.status !== "PROCESSING" || first.body.attestations.length !== 0) {
+    throw new Error("One approval must not attest anything");
+  }
+  console.log("  ok   first approval: still PROCESSING, nothing on chain");
+  const decided = await approve(SECOND_OFFICER);
   console.log(`  ok   attested: ${EXPLORER}/${decided.body.attestations[0].txHash}`);
   const status = await registry.status(donor.publicKey(), "Kyc");
   if (status !== "Verified") throw new Error(`Expected Verified on chain, got ${status}`);
