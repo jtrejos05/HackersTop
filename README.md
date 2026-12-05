@@ -101,6 +101,8 @@ XLM, exige donantes y beneficiarios verificados). Todos los datos son de demo; e
 | Un pago a una dirección sin verificar | Rechazado al proponerlo: `Error(Contract, #19)` `PayeeNotVerified` |
 | El consejo revoca al donante | [propuesta](https://stellar.expert/explorer/testnet/tx/a56c10a9d1fb3d6c503983d321c0e2aa18fab91ff28dabb3551394bf3ea2f3bd) · [aprobación](https://stellar.expert/explorer/testnet/tx/62830c9b054d53a6857d8e36ac116690ba656be0b5c806c0e39ae76d09640562) |
 | El donante revocado intenta donar, y el verificador intenta atestarlo de nuevo | Rechazados: `#17` `DonorNotVerified` y `#14` `BlockedByCouncil` |
+| El consejo apunta el verificador a su dominio real, `constancia.rodion.com.co` | [propuesta](https://stellar.expert/explorer/testnet/tx/fdf66b6eae6a3eaf3a6da168fd4b8a829c5ebf4c2ace5e7fe7c5338df74e4de5) · [aprobación](https://stellar.expert/explorer/testnet/tx/9d78c3c9dca77f99692a97d6f922118f27d564218118b59b1f6000b494db15b5) |
+| En la demo publicada, dos oficiales aprueban a un donante y este dona 10 XLM | [constancia](https://stellar.expert/explorer/testnet/tx/84041c90bb8d4d61c4398f5a8ecf2686093dcb105ae42c2d69fb5c019bc0953b) · [donación](https://stellar.expert/explorer/testnet/tx/40a3a265d5911fa985c69ac033d5bb348d876cdcefbd0197ba5342380bcb7fa5) |
 
 Los rechazos ocurren en la simulación, así que no llegan al ledger. Todo está registrado en
 [`deployments/testnet.json`](deployments/testnet.json).

@@ -68,6 +68,12 @@
         "approval": "https://stellar.expert/explorer/testnet/tx/9d78c3c9dca77f99692a97d6f922118f27d564218118b59b1f6000b494db15b5",
         "date": "2026-12-05"
       },
+      "public_demo": {
+        "url": "https://constancia.rodion.com.co",
+        "attestation": "https://stellar.expert/explorer/testnet/tx/84041c90bb8d4d61c4398f5a8ecf2686093dcb105ae42c2d69fb5c019bc0953b",
+        "donation": "https://stellar.expert/explorer/testnet/tx/40a3a265d5911fa985c69ac033d5bb348d876cdcefbd0197ba5342380bcb7fa5",
+        "date": "2026-12-05"
+      },
       "event_schema": "identity-registry/1",
       "build_verified": true,
       "build_check": {
