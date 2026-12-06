@@ -19,6 +19,9 @@ export const FOUNDATION = {
   project: "Comedor comunitario",
 };
 
+/** Where the demo foundation publishes its stellar.toml (deployments/fundacion-demo). */
+export const FOUNDATION_DOMAIN = "fundacion.rodion.com.co";
+
 /** Seeds of the project and funding source the demo treasury budgets (scripts/demo-identity.sh). */
 export const PROJECT_SEED = "demo-project-comedor";
 export const SOURCE_SEED = "demo-source-donaciones";

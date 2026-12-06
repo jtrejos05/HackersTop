@@ -1,0 +1,15 @@
+# stellar.toml of the demo foundation (testnet), served at https://fundacion.rodion.com.co.
+# The foundation publishes its own treasury and NIT, so anyone can tie this domain to the
+# treasury and to the KYB attestation on chain without asking the verifier. The NIT is made up.
+# TREASURY and NIT are this project's extensions to SEP-1.
+VERSION = "2.7.0"
+NETWORK_PASSPHRASE = "Test SDF Network ; September 2015"
+# Treasury admins (budget-treasury members).
+ACCOUNTS = ["GAHS4EPRRLI2LFEM77LKZLUXO2YUDW6JGWEPXWUOBVG3VIDWHQWZIVTK", "GDMKJFVSWRAMPZJBNCNJKDKGQD5Q5GPAVPPJFZ3W7SVQWU4Z6MKOPRMH"]
+TREASURY = "CAZ4KEUW4JPB4WQSEH7JWP4GCKCOJOJPAM3TSIY3YVDOFMQHSS2NODRP"
+NIT = "900123456-8"
+
+[DOCUMENTATION]
+ORG_NAME = "Fundación Comedor La Esperanza (demo)"
+ORG_URL = "https://fundacion.rodion.com.co"
+ORG_DESCRIPTION = "Demo foundation of the IdentificacionDonantes KYC/KYB demo on Stellar testnet"

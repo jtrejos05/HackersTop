@@ -30,7 +30,11 @@ All notable changes to this project are documented here. The format follows
   NIT; the evidence record names the lists and their dates (`screened_against`).
 - `services/sep12-kyc-server`: SEP-10 `client_domain` (the wallet's `SIGNING_KEY` must also sign;
   the JWT carries the domain); the access log's latest hash is anchored on chain every
-  `ANCHOR_EVERY_MINUTES`, checked by `GET /access-log/anchor`.
+  `ANCHOR_EVERY_MINUTES`, checked by `GET /access-log/anchor`. The `client_domain` stellar.toml
+  is only fetched from public addresses, checked at connection time.
+- `apps/identity-web`: «¿Esta fundación es real?» takes a domain, reads the treasury and NIT the
+  foundation publishes in its stellar.toml (`deployments/fundacion-demo`), and compares the NIT
+  with the KYB on chain.
 - `services/sep12-kyc-server`: the review queue names people by their initials only;
   `stellar.toml` adds `VERSION`, the verifier account (`ACCOUNTS`) and a `[DOCUMENTATION]` table
   (`ORG_NAME`, `ORG_URL`, `ORG_DESCRIPTION`, `ORG_OFFICIAL_EMAIL`). `scripts/demo-web.sh` runs
