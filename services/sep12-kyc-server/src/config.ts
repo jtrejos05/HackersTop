@@ -40,7 +40,7 @@ export interface Config {
   /**
    * Whether a low-risk person (KYC) is accepted without an officer. Anything
    * else (medium or high risk, and every organization) still needs
-   * `approvals` officers. On by default.
+   * `approvals` officers. Off by default: every file goes to the officers.
    */
   autoApproveLowRisk: boolean;
   /**
@@ -134,7 +134,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     jwtTtlSecs: Number(env.JWT_TTL_SECS ?? 3600),
     officers,
     approvals,
-    autoApproveLowRisk: (env.AUTO_APPROVE_LOW_RISK ?? "1") !== "0",
+    autoApproveLowRisk: env.AUTO_APPROVE_LOW_RISK === "1",
     subjectKey: required(env, "SUBJECT_HMAC_KEY"),
     validityDays: Number(env.ATTESTATION_VALIDITY_DAYS ?? 365),
     dataDir: env.DATA_DIR ?? "data",

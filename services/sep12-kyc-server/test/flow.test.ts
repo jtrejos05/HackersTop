@@ -37,7 +37,6 @@ function setup(
     HOME_DOMAIN: "kyc.test",
     DATA_DIR: dataDir,
     WATCHLIST: "pablo escobar",
-    AUTO_APPROVE_LOW_RISK: "0",
     ...extra.env,
   });
   const store = new Store(config.dataDir, new Vault(config.dataKey));
