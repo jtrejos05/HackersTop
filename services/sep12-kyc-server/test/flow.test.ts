@@ -35,8 +35,9 @@ function setup(
     DATA_DIR: dataDir,
     WATCHLIST: "pablo escobar",
   });
-  const app = createApp({ config, store: new Store(config.dataDir, new Vault(config.dataKey)), registry });
-  return { app, registry, dataDir: config.dataDir };
+  const store = new Store(config.dataDir, new Vault(config.dataKey));
+  const app = createApp({ config, store, registry });
+  return { app, registry, store, dataDir: config.dataDir };
 }
 
 type App = ReturnType<typeof setup>["app"];
@@ -741,7 +742,7 @@ test("the donation certificate data goes only to the verified account itself", a
 });
 
 test("an officer runs a background check: it needs the authorization, is logged, and goes into the evidence", async () => {
-  const { app } = setup();
+  const { app, store } = setup();
   const auth = { Authorization: `Bearer ${await login(app, Keypair.random())}` };
   const { body } = await request(app)
     .put("/customer")
@@ -783,4 +784,16 @@ test("an officer runs a background check: it needs the authorization, is logged,
     .post(`/admin/customers/${second}/background-check`)
     .set("Authorization", OFFICER)
     .expect(409);
+
+  // An authorization from before background checks were covered is not enough either.
+  const third = { Authorization: `Bearer ${await login(app, Keypair.random())}` };
+  const old = (await request(app).put("/customer").set(third).send(donorFields).expect(202)).body.id;
+  const c = store.get(old)!;
+  c.consent = { version: "ley1581-2026-12", at: c.consent!.at };
+  store.save(c);
+  const refused = await request(app)
+    .post(`/admin/customers/${old}/background-check`)
+    .set("Authorization", OFFICER)
+    .expect(409);
+  assert.match(refused.body.error, /background checks/);
 });
