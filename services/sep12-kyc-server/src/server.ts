@@ -7,7 +7,18 @@ import express, { type NextFunction, type Request, type Response } from "express
 import multer from "multer";
 
 import { hashToken, type Config } from "./config.js";
-import { HttpError, approve, notify, recompute, reject, revokeAll, view } from "./customers.js";
+import {
+  AUTOMATIC,
+  HttpError,
+  approve,
+  autoApprovable,
+  autoApprove,
+  notify,
+  recompute,
+  reject,
+  revokeAll,
+  view,
+} from "./customers.js";
 import { CONSENT_VERSION, CUSTOMER_TYPES, DEFAULT_TYPE, customerType } from "./fields.js";
 import type { Registry } from "./registry.js";
 import { requireAuth, sep10Router, type Auth, type SigningKeyOf } from "./sep10.js";
@@ -155,6 +166,9 @@ export function createApp({ config, store, registry, clientDomainKey }: Deps) {
     });
   });
 
+  // One decision per file at a time: two approvals racing could attest twice.
+  const deciding = new Set<string>();
+
   app.put("/customer", signed, upload.any(), async (req, res) => {
     const a = auth(res);
     const body = (req.body ?? {}) as Record<string, unknown>;
@@ -190,6 +204,14 @@ export function createApp({ config, store, registry, clientDomainKey }: Deps) {
     if (snapshot(c) !== submitted) c.approvals = [];
     recompute(c, config);
     store.save(c);
+    if (autoApprovable(c, config) && !deciding.has(c.id)) {
+      deciding.add(c.id);
+      try {
+        if (await autoApprove(c, config, store, registry)) store.access.record(AUTOMATIC, "approve", c.id, c.status);
+      } finally {
+        deciding.delete(c.id);
+      }
+    }
     if (c.status !== before) await notify(c, config);
     res.status(202).json({ id: c.id });
   });
@@ -337,8 +359,6 @@ export function createApp({ config, store, registry, clientDomainKey }: Deps) {
     });
   });
 
-  // One decision per file at a time: two approvals racing could attest twice.
-  const deciding = new Set<string>();
   const oneAtATime = (req: Request, res: Response, next: NextFunction) => {
     const id = String(req.params.id);
     if (deciding.has(id)) {

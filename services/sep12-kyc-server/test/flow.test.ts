@@ -37,6 +37,7 @@ function setup(
     HOME_DOMAIN: "kyc.test",
     DATA_DIR: dataDir,
     WATCHLIST: "pablo escobar",
+    AUTO_APPROVE_LOW_RISK: "0",
     ...extra.env,
   });
   const store = new Store(config.dataDir, new Vault(config.dataKey));
@@ -139,6 +140,45 @@ test("a donor goes from NEEDS_INFO to an attestation on chain", async () => {
   res = await request(app).get(`/admin/customers/${id}/evidence`).set("Authorization", OFFICER).expect(200);
   assert.equal(res.body.record.fields.id_number, "1020304050");
   assert.equal(res.body.attestations[0].evidenceHash, att.evidenceHash);
+});
+
+test("a low-risk person is accepted without an officer; anything else waits for two", async () => {
+  const treasury = StrKey.encodeContract(Buffer.alloc(32, 9));
+  const rep = Keypair.random();
+  const { app, registry, store } = setup({ [treasury]: [rep.publicKey()] }, undefined, undefined, {
+    env: { AUTO_APPROVE_LOW_RISK: "1" },
+  });
+
+  // Low risk: accepted on submission, recorded as automatic.
+  const donor = Keypair.random();
+  let auth = { Authorization: `Bearer ${await login(app, donor)}` };
+  let res = await request(app).put("/customer").set(auth).send(donorFields).expect(202);
+  assert.equal((await request(app).get("/customer").set(auth).expect(200)).body.status, "ACCEPTED");
+  assert.deepEqual(registry.calls, [`attest ${donor.publicKey()} Kyc 1`]);
+  assert.deepEqual(store.get(res.body.id)!.evidence!.officers, ["automatic (low risk)"]);
+
+  // Medium risk (funds of other origin): officers decide.
+  const other = Keypair.random();
+  auth = { Authorization: `Bearer ${await login(app, other)}` };
+  res = await request(app)
+    .put("/customer")
+    .set(auth)
+    .send({ ...donorFields, id_number: "1020304051", funds_origin: "other", funds_origin_detail: "Venta de un carro" })
+    .expect(202);
+  assert.equal((await request(app).get("/customer").set(auth).expect(200)).body.status, "PROCESSING");
+  await approveTwice(app, res.body.id);
+
+  // An organization, even at low risk, always goes to the officers.
+  auth = { Authorization: `Bearer ${await login(app, rep)}` };
+  res = await request(app)
+    .put("/customer")
+    .set(auth)
+    .send({ ...foundationFields, stellar_treasury: treasury })
+    .expect(202);
+  assert.equal(
+    (await request(app).get("/customer").set(auth).query({ id: res.body.id }).expect(200)).body.status,
+    "PROCESSING",
+  );
 });
 
 test("a foundation is verified together with its treasury", async () => {

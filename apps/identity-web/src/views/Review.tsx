@@ -98,7 +98,7 @@ export function Review() {
       <div className="page page--review">
         <header className="pagehead">
           <h1>Revisión de cumplimiento</h1>
-          <p>Dos oficiales aprueban y la constancia queda en Stellar.</p>
+          <p>El riesgo bajo se aprueba solo. Fundaciones y riesgo alto: dos oficiales.</p>
         </header>
         <form
           className="panel signin"
@@ -138,7 +138,7 @@ export function Review() {
         <p>
           {who?.approvals_required === 1
             ? "Al aprobar, la constancia queda en Stellar."
-            : "Dos oficiales aprueban y la constancia queda en Stellar."}
+            : "El riesgo bajo se aprueba solo. Fundaciones y riesgo alto: dos oficiales."}
         </p>
         {who && (
           <p className="whoami">

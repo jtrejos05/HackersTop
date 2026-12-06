@@ -31,8 +31,11 @@ Each officer has a token of its own (`OFFICERS="Ana Gómez:<token>,Luis Pérez:<
 it as `Authorization: Bearer <token>`. The names in the sealed evidence are the tokens' owners, so
 nobody can decide in someone else's name.
 
-**Four eyes.** A file is attested only when `APPROVALS` different officers (two by default) have
-approved it, the same rule Truway applies to spending. The first approval writes nothing on
+**Risk-based review.** A person whose automatic checks find nothing (low risk, no list match) is
+accepted on submission, and the sealed record names `automatic (low risk)` as the approver.
+Organizations, and anyone at medium or high risk, need **four eyes**: a file is attested only
+when `APPROVALS` different officers (two by default) have approved it, the same rule Truway
+applies to spending. `AUTO_APPROVE_LOW_RISK=0` sends every file to the officers. The first approval writes nothing on
 chain; an officer cannot approve twice; new data from the customer drops the approvals given to
 the old data. One officer is enough to reject or revoke, since stopping is always safe. The
 sealed record (`version: 2`) lists every approving officer in order. If an acceptance writes the
