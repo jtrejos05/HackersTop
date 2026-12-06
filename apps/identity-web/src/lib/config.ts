@@ -28,5 +28,4 @@ export const REVOKED_DONOR = "GAJ4YHCDG7BDX73V2KPIULSAXFNVBPJ7PXKQE2LUU37ATZVVEU
 
 export const EXPLORER = "https://stellar.expert/explorer/testnet";
 export const txUrl = (hash: string) => `${EXPLORER}/tx/${hash}`;
-export const addressUrl = (a: string) =>
-  `${EXPLORER}/${a.startsWith("C") ? "contract" : "account"}/${a}`;
+export const addressUrl = (a: string) => `${EXPLORER}/${a.startsWith("C") ? "contract" : "account"}/${a}`;

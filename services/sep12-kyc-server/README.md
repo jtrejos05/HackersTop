@@ -17,7 +17,7 @@ leaves this server.
 | Customer | `GET /customer/certificate` | The account's own name and id from its accepted file, for its donation certificate (not part of SEP-12) |
 | Public | `GET /identity/:address` | Whether an account or treasury is verified on chain (`kyc`, `kyb`) |
 | Officers | `GET /admin/me` | The signed-in officer's name, how many approvals a file needs, and the sanctions lists in use |
-| Officers | `GET /admin/customers?status=PROCESSING` | Review queue: name, type, number of alerts, risk level and approvals so far. No other personal data |
+| Officers | `GET /admin/customers?status=PROCESSING` | Review queue: a person's initials (a legal entity's name), type, number of alerts, risk level and approvals so far. No personal data |
 | Officers | `GET /admin/customers/:id` | Opens a file: fields, field errors, warnings, risk, consent. Logged |
 | Officers | `GET /admin/customers/:id/access` | Who opened the file, its documents or its evidence, and every decision; `chain_intact` |
 | Officers | `GET /admin/customers/:id/files/:field` | Uploaded document. Logged |
@@ -75,7 +75,7 @@ What a Colombian onboarding asks for under SARLAFT, on top of the checks above.
   `funds_origin_detail` when it is `other`), `pep` (persona expuesta políticamente, Decreto 830
   de 2021; for a foundation, whether any of its people is one), with `pep_role` when it is
   `yes`, and `data_consent`, the version of the data processing authorization the customer
-  accepted (Ley 1581 de 2012, currently `ley1581-2026-12`). The server records when it was given.
+  accepted (Ley 1581 de 2012, currently `ley1581-2026-12b`). The server records when it was given.
 - **Beneficial owners.** `organization` types ask for `beneficial_owners` (beneficiarios
   finales, Resolución DIAN 164 de 2021): one per line as `name, id number, percentage`, adding up
   to 100 % or less. Each owner is screened against the sanctions lists by name and by cédula.

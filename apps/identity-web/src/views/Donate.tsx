@@ -74,10 +74,6 @@ export function Donate() {
     <div className="page page--donate">
       <header className="pagehead">
         <h1>Dona a {FOUNDATION.name}</h1>
-        <p>
-          Su tesorería solo recibe dinero de donantes verificados. Verifícate una vez, con el estándar SEP-12, y tu
-          constancia queda en Stellar para donar a cualquier fundación que lo exija.
-        </p>
       </header>
       <Stepper steps={STEPS} current={step} />
       {error && (
@@ -130,11 +126,10 @@ export function Donate() {
       {kp && (
         <footer className="pagefoot">
           <span>
-            Tu cuenta de prueba: <span className="hash">{shortAddr(kp.publicKey())}</span>, guardada solo en este
-            navegador.
+            Tu cuenta: <span className="hash">{shortAddr(kp.publicKey())}</span>
           </span>
           <button className="link" onClick={reset}>
-            Empezar de nuevo con otra cuenta
+            Usar otra cuenta
           </button>
         </footer>
       )}
@@ -172,18 +167,15 @@ function AccountStep({ onReady }: { onReady: (kp: Keypair, token: string) => voi
   const order: Phase[] = ["key", "funds", "signin", "done"];
   const reached = (p: Phase) => phase !== "idle" && order.indexOf(phase) >= order.indexOf(p);
   const items: [Phase, string][] = [
-    ["key", "Creamos una llave de Stellar en tu navegador"],
-    ["funds", "Friendbot le pone 10.000 XLM de prueba"],
-    ["signin", "Firmas un reto SEP-10 para entrar, sin contraseña"],
+    ["key", "Llave de Stellar en tu navegador"],
+    ["funds", "10.000 XLM de prueba"],
+    ["signin", "Entrada con SEP-10, sin contraseña"],
   ];
 
   return (
     <section className="panel">
-      <h2>Crea tu cuenta de prueba</h2>
-      <p>
-        En la demo no necesitas billetera: creamos una cuenta en la red de pruebas de Stellar. El dinero no es real. En
-        producción entrarías con tu propia billetera, de la misma forma.
-      </p>
+      <h2>Crea tu cuenta</h2>
+      <p>No necesitas billetera.</p>
       <ul className="checklist">
         {items.map(([p, label]) => (
           <li key={p} className={reached(p) ? (phase === p ? "is-busy" : "is-done") : ""}>
@@ -193,7 +185,7 @@ function AccountStep({ onReady }: { onReady: (kp: Keypair, token: string) => voi
       </ul>
       {error && <p className="notice notice--bad">{error}</p>}
       <button className="btn btn--primary" onClick={create} disabled={phase !== "idle"}>
-        {phase === "idle" ? "Crear mi cuenta de prueba" : "Creando tu cuenta…"}
+        {phase === "idle" ? "Crear cuenta" : "Creando…"}
       </button>
     </section>
   );
@@ -218,7 +210,7 @@ function TryUnverified({ kp }: { kp: Keypair }) {
   return (
     <aside className="aside">
       <h3>¿Y si dono sin verificarme?</h3>
-      <p>Inténtalo: enviamos 1 XLM de prueba a la tesorería de la fundación.</p>
+      <p>Inténtalo con 1 XLM.</p>
       <button className="btn btn--quiet" onClick={attempt} disabled={state === "busy"}>
         {state === "busy" ? "Enviando…" : "Intentar donar 1 XLM"}
       </button>
@@ -226,18 +218,18 @@ function TryUnverified({ kp }: { kp: Keypair }) {
         <div className="refusal" role="status">
           <strong>{CONTRACT_ERRORS[17]!.title}</strong>
           <p>{CONTRACT_ERRORS[17]!.body}</p>
-          <p className="refusal__code">Respuesta del contrato: DonorNotVerified, error 17. No se movió ningún XLM.</p>
+          <p className="refusal__code">DonorNotVerified (#17). No se movió nada.</p>
         </div>
       )}
       {state === "ok" && hash && (
         <p className="notice notice--ok">
-          Se aceptó: tu cuenta ya está verificada.{" "}
+          Aceptada: ya estás verificado.{" "}
           <a href={txUrl(hash)} target="_blank" rel="noreferrer">
             Ver la transacción
           </a>
         </p>
       )}
-      {state === "error" && <p className="notice notice--bad">La red no respondió. Intenta de nuevo.</p>}
+      {state === "error" && <p className="notice notice--bad">Sin respuesta de la red. Intenta de nuevo.</p>}
     </aside>
   );
 }
@@ -264,10 +256,10 @@ function ReviewStep({
   if (view.status === "REJECTED") {
     return (
       <section className="panel panel--bad">
-        <h2>Tu verificación no fue aprobada</h2>
-        <p>{view.message ?? "El oficial de cumplimiento no aprobó el expediente."}</p>
+        <h2>Verificación rechazada</h2>
+        <p>{view.message ?? "El oficial rechazó el expediente."}</p>
         <button className="btn btn--primary" onClick={onFix}>
-          Corregir mis datos y reenviar
+          Corregir y reenviar
         </button>
       </section>
     );
@@ -276,22 +268,18 @@ function ReviewStep({
   return (
     <div className="split">
       <section className="panel">
-        <h2>Tu expediente está en revisión</h2>
-        <p>
-          Un oficial de cumplimiento del verificador revisa tus datos y los cruza con listas restrictivas. Cuando lo
-          apruebe, el verificador deja tu constancia en Stellar y esta página avanza sola.
-        </p>
+        <h2>En revisión</h2>
+        <p>Cuando dos oficiales aprueben, tu constancia queda en Stellar y esta página avanza sola.</p>
         <p className="waiting" role="status">
           <span className="waiting__dot" aria-hidden="true" />
-          Esperando la decisión del oficial
+          Esperando a los oficiales
         </p>
         <div className="callout">
           <p>
-            <strong>En esta demo, tú también eres el oficial.</strong> Abre la revisión en otra pestaña, revisa tu
-            expediente y apruébalo.
+            <strong>En la demo, tú eres el oficial.</strong> Apruébate en «Revisión».
           </p>
           <a className="btn btn--quiet" href="#/revision" target="_blank" rel="noreferrer">
-            Abrir la revisión en otra pestaña
+            Abrir Revisión
           </a>
         </div>
       </section>
@@ -304,10 +292,10 @@ function ReviewStep({
 
 const AMOUNTS = [5, 10, 25];
 const PROGRESS: Record<Progress, string> = {
-  simulating: "Comprobando con el contrato de la fundación…",
-  signing: "Firmando con tu llave…",
+  simulating: "Comprobando…",
+  signing: "Firmando…",
   sending: "Enviando a Stellar…",
-  confirming: "Esperando la confirmación de la red…",
+  confirming: "Confirmando…",
 };
 
 const DONATIONS = "constancia.donations";
@@ -382,18 +370,14 @@ function DonateStep({ kp, token }: { kp: Keypair; token: string }) {
       ) : (
         <p className="waiting" role="status">
           <span className="waiting__dot" aria-hidden="true" />
-          Leyendo tu constancia en Stellar…
+          Leyendo tu constancia…
         </p>
       )}
 
       <section className="panel panel--give">
         <h2>Ya puedes donar</h2>
-        <p>
-          Tu donación va a la tesorería de {FOUNDATION.name}, para el proyecto {FOUNDATION.project}. Cada peso queda
-          registrado con Proof of Spend: en qué se gasta, con qué factura y quién lo aprobó.
-        </p>
         <fieldset className="amounts">
-          <legend>¿Cuánto quieres donar?</legend>
+          <legend>¿Cuánto?</legend>
           {AMOUNTS.map((a) => (
             <label key={a} className={`amount ${amount === a ? "is-on" : ""}`}>
               <input type="radio" name="amount" value={a} checked={amount === a} onChange={() => setAmount(a)} />
@@ -402,7 +386,7 @@ function DonateStep({ kp, token }: { kp: Keypair; token: string }) {
           ))}
         </fieldset>
         {balance !== undefined && (
-          <p className="muted">Tienes {balance.toLocaleString("es-CO", { maximumFractionDigits: 2 })} XLM de prueba.</p>
+          <p className="muted">Saldo: {balance.toLocaleString("es-CO", { maximumFractionDigits: 2 })} XLM</p>
         )}
         <button className="btn btn--primary btn--big" onClick={give} disabled={!!progress}>
           {progress ? PROGRESS[progress] : `Donar ${amount} XLM`}
@@ -413,18 +397,15 @@ function DonateStep({ kp, token }: { kp: Keypair; token: string }) {
             <p className="receipt__title">
               Donaste {receipt.amount} XLM a {FOUNDATION.name}
             </p>
-            <p>
-              El contrato comprobó tu constancia antes de aceptar el dinero. El proyecto lleva{" "}
-              {receipt.total.toLocaleString("es-CO")} XLM recibidos en total.
-            </p>
+            <p>El contrato comprobó tu constancia. Total del proyecto: {receipt.total.toLocaleString("es-CO")} XLM.</p>
             <a href={txUrl(receipt.hash)} target="_blank" rel="noreferrer">
-              Ver tu donación en el explorador de Stellar
+              Ver en Stellar
             </a>
           </div>
         )}
         {donations.length > 0 && (
           <div className="donations">
-            <h3>Tus certificados de donación</h3>
+            <h3>Tus certificados</h3>
             <ul>
               {donations.map((d) => (
                 <li key={d.hash}>
@@ -437,6 +418,13 @@ function DonateStep({ kp, token }: { kp: Keypair; token: string }) {
             </ul>
           </div>
         )}
+        <p className="muted">
+          Gastos auditables con{" "}
+          <a href="https://github.com/jtrejos05/HackersTop#proof-of-spend" target="_blank" rel="noreferrer">
+            Proof of Spend
+          </a>
+          .
+        </p>
       </section>
       {certFor && <Certificate key={certFor.hash} token={token} donor={kp.publicKey()} donation={certFor} />}
     </div>

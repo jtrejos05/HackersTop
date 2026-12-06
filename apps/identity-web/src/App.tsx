@@ -50,6 +50,7 @@ export function App() {
           ))}
         </nav>
       </header>
+      <p className="demobar">Demo con datos de prueba.</p>
       <main id="main">
         {route === "#/" && <Check />}
         {route === "#/donar" && <Donate />}
@@ -57,11 +58,11 @@ export function App() {
       </main>
       <footer className="sitefoot">
         <p>
-          Demo en la red de pruebas de Stellar: nada de lo que se mueve aquí es dinero real. Registro de identidad{" "}
+          Stellar testnet. Registro{" "}
           <a href={addressUrl(REGISTRY)} target="_blank" rel="noreferrer" className="hash">
             {shortAddr(REGISTRY)}
           </a>
-          , tesorería de la fundación{" "}
+          , tesorería{" "}
           <a href={addressUrl(TREASURY)} target="_blank" rel="noreferrer" className="hash">
             {shortAddr(TREASURY)}
           </a>

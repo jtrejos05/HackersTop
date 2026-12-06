@@ -57,6 +57,8 @@ export interface Config {
   soroban?: SorobanConfig;
   /** Optional folder of a built web app (apps/identity-web/dist) served at `/`. */
   webDir?: string;
+  /** Who runs this verifier, for the `[DOCUMENTATION]` table of stellar.toml (SEP-1). */
+  org: { name: string; url?: string; description: string; email?: string };
 }
 
 export interface Officer {
@@ -136,5 +138,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     background: backgroundProvider(env),
     soroban,
     webDir: env.WEB_DIR || undefined,
+    org: {
+      name: env.ORG_NAME || "Constancia (reference KYC/KYB verifier)",
+      url: env.ORG_URL || undefined,
+      description:
+        env.ORG_DESCRIPTION ||
+        "Verifies donors (KYC) and foundations (KYB) over SEP-10 and SEP-12, and attests the result in identity-registry without personal data",
+      email: env.ORG_OFFICIAL_EMAIL || undefined,
+    },
   };
 }

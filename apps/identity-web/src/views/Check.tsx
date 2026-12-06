@@ -22,7 +22,7 @@ export function Check() {
     const target = a.trim();
     setAddress(target);
     if (!isAddress(target)) {
-      setError("Pega una dirección de Stellar: empieza por G (una cuenta) o por C (un contrato) y tiene 56 caracteres.");
+      setError("Dirección no válida: empieza por G o C y tiene 56 caracteres.");
       return;
     }
     setBusy(true);
@@ -34,7 +34,7 @@ export function Check() {
       ]);
       setResult({ address: target, ...id, policy });
     } catch {
-      setError("No pudimos leer la cadena en este momento. Revisa tu conexión e intenta de nuevo.");
+      setError("No se pudo leer la cadena. Intenta de nuevo.");
     } finally {
       setBusy(false);
     }
@@ -48,10 +48,7 @@ export function Check() {
     <div className="page page--check">
       <header className="hero">
         <h1 className="hero__title">¿Esta fundación es real?</h1>
-        <p className="hero__lead">
-          Pega la dirección de su tesorería en Stellar. La respuesta sale de la cadena, donde un verificador
-          acreditado dejó constancia, y la puedes comprobar sin crear una cuenta.
-        </p>
+        <p className="hero__lead">Pega la dirección de su tesorería. La respuesta sale de Stellar.</p>
         <form
           className="lookup"
           onSubmit={(e) => {
@@ -82,7 +79,7 @@ export function Check() {
           </button>
           {" o "}
           <button type="button" className="link" onClick={() => void run(REVOKED_DONOR)}>
-            un donante al que le revocaron la verificación
+            un donante revocado
           </button>
         </p>
       </header>
@@ -104,24 +101,23 @@ export function Check() {
       )}
 
       <section className="explainer" aria-labelledby="how">
-        <h2 id="how">Por qué puedes confiar en esta respuesta</h2>
+        <h2 id="how">Por qué confiar</h2>
         <div className="explainer__grid">
           <p>
-            <strong>Quién verifica.</strong> Un consejo de dos firmas acredita a los verificadores. Cada verificador
-            revisa documentos con el estándar SEP-12 de Stellar y solo deja en la cadena una constancia con huellas
-            digitales, nunca los datos personales.
+            <strong>Quién verifica.</strong> Un verificador acreditado por un consejo de dos firmas. En la cadena solo
+            quedan hashes, no datos personales.
           </p>
           <p>
-            <strong>Qué protege.</strong> La tesorería de la fundación rechaza, sola, el dinero de cuentas sin
-            verificar y los pagos a proveedores sin verificar. Ninguna persona puede saltarse esa regla.
+            <strong>Qué protege.</strong> La tesorería rechaza donantes y proveedores sin verificar. Nadie puede
+            saltárselo.
           </p>
           <p>
-            <strong>Qué no prueba.</strong> Que el verificador hizo bien su trabajo: para eso cada constancia apunta a un
-            expediente sellado que un auditor puede pedir.
+            <strong>Qué no prueba.</strong> Que el verificador hizo bien su trabajo. Para eso hay un expediente sellado
+            que un auditor puede pedir.
           </p>
         </div>
         <a className="btn btn--primary" href="#/donar">
-          Verifícate y dona a {FOUNDATION.name}
+          Verifícate y dona
         </a>
       </section>
     </div>

@@ -285,6 +285,18 @@ textarea:focus-visible {
   border-color: var(--red);
 }
 
+/* ---- Demo banner ---- */
+
+.demobar {
+  margin: 0;
+  max-width: none;
+  padding: 0.5rem 1rem;
+  text-align: center;
+  background: #fff4d6;
+  color: #5c4300;
+  border-bottom: 1px solid #e8d49a;
+}
+
 /* ---- Notices ---- */
 
 .notice {
@@ -351,8 +363,7 @@ textarea:focus-visible {
   padding: 2.25rem;
   background:
     repeating-radial-gradient(circle at 0 100%, transparent 0 9px, rgb(31 92 74 / 0.045) 9px 10px),
-    repeating-radial-gradient(circle at 100% 0, transparent 0 13px, rgb(90 62 155 / 0.035) 13px 14px),
-    var(--white);
+    repeating-radial-gradient(circle at 100% 0, transparent 0 13px, rgb(90 62 155 / 0.035) 13px 14px), var(--white);
   border: 1px solid var(--line);
   border-radius: var(--r);
   box-shadow:

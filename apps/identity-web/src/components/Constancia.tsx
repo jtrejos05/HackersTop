@@ -34,7 +34,7 @@ function headline(s: Standing, isContract: boolean): string {
     case "Expired":
       return `${who} con verificación vencida`;
     case "VerifierRemoved":
-      return `${who} verificada por alguien que ya no está acreditado`;
+      return `${who} con verificador ya no acreditado`;
     default:
       return isContract ? "Esta tesorería no tiene constancia" : "Esta cuenta no tiene constancia";
   }
@@ -44,16 +44,16 @@ function explanation(s: Standing): string {
   switch (s.status) {
     case "Verified":
       return s.kind === "Kyb"
-        ? "Un verificador acreditado revisó sus documentos de constitución y su NIT. Lo que queda en la cadena es la huella del NIT, no los documentos."
-        : "Un verificador acreditado revisó la identidad de esta persona. En la cadena no hay datos personales: solo la constancia.";
+        ? "Un verificador acreditado revisó sus documentos y su NIT. En la cadena solo está el hash del NIT."
+        : "Un verificador acreditado revisó su identidad. En la cadena no hay datos personales.";
     case "Revoked":
-      return "La constancia existió, pero se retiró. Sus donaciones y pagos se rechazan hasta que alguien la verifique de nuevo.";
+      return "Se retiró. Sus donaciones y pagos se rechazan.";
     case "Expired":
-      return "La constancia venció y debe renovarse.";
+      return "Venció y debe renovarse.";
     case "VerifierRemoved":
-      return "El consejo retiró la acreditación del verificador que la emitió, así que ya no cuenta.";
+      return "El consejo retiró al verificador que la emitió. Ya no cuenta.";
     default:
-      return "Ningún verificador acreditado ha registrado esta dirección. Eso no prueba que sea falsa, pero tampoco que sea real.";
+      return "Ningún verificador la ha registrado. No prueba que sea falsa ni real.";
   }
 }
 
@@ -75,7 +75,11 @@ export function Constancia({
   return (
     <article className={`constancia constancia--${TONE[s.status]}`} aria-live="polite">
       <div className="constancia__seal">
-        <Seal tone={TONE[s.status]} land={land} date={s.status === "Verified" && s.expiresAt ? `HASTA ${sealDate(s.expiresAt)}` : undefined} />
+        <Seal
+          tone={TONE[s.status]}
+          land={land}
+          date={s.status === "Verified" && s.expiresAt ? `HASTA ${sealDate(s.expiresAt)}` : undefined}
+        />
       </div>
       <div className="constancia__body">
         <h2 className="constancia__title">{headline(s, isContract)}</h2>
@@ -93,7 +97,9 @@ export function Constancia({
             <>
               <div>
                 <dt>Tipo</dt>
-                <dd>{s.kind === "Kyb" ? "KYB de organización" : "KYC de persona"}, nivel {levelName(s.level)}</dd>
+                <dd>
+                  {s.kind === "Kyb" ? "KYB de organización" : "KYC de persona"}, nivel {levelName(s.level)}
+                </dd>
               </div>
               <div>
                 <dt>{s.status === "Expired" ? "Venció el" : "Vigente hasta"}</dt>
@@ -116,14 +122,14 @@ export function Constancia({
               <dt>Reglas de esta tesorería</dt>
               <dd>
                 Solo acepta donantes verificados
-                {policy.payees ? " y solo paga a proveedores verificados" : ""}. Lo hace cumplir el contrato.
+                {policy.payees ? " y solo paga a proveedores verificados" : ""}. Lo aplica el contrato.
               </dd>
             </div>
           )}
           {policy === undefined && isContract && (
             <div className="constancia__policy">
               <dt>Reglas de esta tesorería</dt>
-              <dd>Acepta dinero de cualquiera: no exige verificación.</dd>
+              <dd>Acepta dinero de cualquiera.</dd>
             </div>
           )}
         </dl>
@@ -144,10 +150,7 @@ function NitCheck({ subjectRef }: { subjectRef: string }) {
     if (!c.ok) {
       setResult({
         ok: false,
-        text:
-          c.reason === "digit"
-            ? `El dígito de verificación de ese NIT debería ser ${c.expected}. Revísalo.`
-            : "Escribe el NIT con su dígito de verificación, por ejemplo 900123456-8.",
+        text: c.reason === "digit" ? `El dígito debería ser ${c.expected}.` : "Ejemplo: 900123456-8.",
       });
       return;
     }
@@ -155,14 +158,14 @@ function NitCheck({ subjectRef }: { subjectRef: string }) {
     setResult({
       ok: match,
       text: match
-        ? `Coincide. Esta constancia es de la organización con NIT ${formatNit(c.base, c.dv)}.`
-        : `No coincide. Esta constancia no es del NIT ${formatNit(c.base, c.dv)}.`,
+        ? `Coincide con el NIT ${formatNit(c.base, c.dv)}.`
+        : `No coincide con el NIT ${formatNit(c.base, c.dv)}.`,
     });
   }
 
   return (
     <form className="nitcheck" onSubmit={check}>
-      <label htmlFor="nit">¿Tienes el NIT de la fundación? Compáralo con la cadena</label>
+      <label htmlFor="nit">Compara un NIT con la cadena</label>
       <div className="nitcheck__row">
         <input
           id="nit"
@@ -184,8 +187,11 @@ function NitCheck({ subjectRef }: { subjectRef: string }) {
         </p>
       )}
       <p className="nitcheck__note">
-        La cadena guarda <span className="hash">sha256("kyb:COL:" + NIT)</span>. El cálculo se hace en tu navegador:
-        puedes buscar el NIT en el RUES y comprobarlo tú mismo.
+        La cadena guarda <span className="hash">sha256("kyb:COL:" + NIT)</span>; se calcula en tu navegador. NIT en el{" "}
+        <a href="https://www.rues.org.co/" target="_blank" rel="noreferrer">
+          RUES
+        </a>
+        .
       </p>
     </form>
   );

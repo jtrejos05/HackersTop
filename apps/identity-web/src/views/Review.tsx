@@ -97,10 +97,7 @@ export function Review() {
       <div className="page page--review">
         <header className="pagehead">
           <h1>Revisión de cumplimiento</h1>
-          <p>
-            Aquí los oficiales del verificador revisan cada expediente y deciden. Cuando dos lo aprueban, la constancia
-            queda en Stellar.
-          </p>
+          <p>Dos oficiales aprueban y la constancia queda en Stellar.</p>
         </header>
         <form
           className="panel signin"
@@ -119,12 +116,11 @@ export function Review() {
             autoComplete="off"
           />
           <p className="field__hint">
-            Cada expediente necesita la aprobación de dos oficiales distintos. En la demo son Ana Gómez, con{" "}
-            <span className="hash">demo-oficial</span>, y Luis Pérez, con <span className="hash">demo-oficial-2</span>.
+            Demo: <span className="hash">demo-oficial</span> y <span className="hash">demo-oficial-2</span>.
           </p>
           {error && <p className="notice notice--bad">{error}</p>}
           <button className="btn btn--primary" disabled={!draft}>
-            Entrar a la revisión
+            Entrar
           </button>
         </form>
       </div>
@@ -140,12 +136,12 @@ export function Review() {
         <h1>Revisión de cumplimiento</h1>
         <p>
           {who?.approvals_required === 1
-            ? "Revisa cada expediente y decide. Al aprobar, el verificador firma la constancia en Stellar."
-            : "Revisa cada expediente y decide. Cuando dos oficiales distintos lo aprueban, el verificador firma la constancia en Stellar."}
+            ? "Al aprobar, la constancia queda en Stellar."
+            : "Dos oficiales aprueban y la constancia queda en Stellar."}
         </p>
         {who && (
           <p className="whoami">
-            Revisas como <strong>{who.name}</strong>.{" "}
+            <strong>{who.name}</strong>.{" "}
             <button type="button" className="link" onClick={signOut}>
               Entrar como otro oficial
             </button>
@@ -153,11 +149,8 @@ export function Review() {
         )}
         {who && who.sanctions_lists.length > 0 && (
           <p className="whoami muted">
-            Cada expediente se cruza con{" "}
-            {who.sanctions_lists
-              .map((s) => `${LIST_NAMES[s.list] ?? s.list}, publicada el ${dayEs(s.published)}`)
-              .join(", y con ")}
-            .
+            Listas:{" "}
+            {who.sanctions_lists.map((s) => `${LIST_NAMES[s.list] ?? s.list} (${dayEs(s.published)})`).join(", ")}.
           </p>
         )}
       </header>
@@ -184,11 +177,7 @@ export function Review() {
             })}
           </div>
           {shown.length === 0 ? (
-            <p className="queue__empty">
-              {queue === "PROCESSING"
-                ? "No hay expedientes por revisar. Cuando alguien se verifique en Donar, aparecerá aquí."
-                : "Nada en esta lista todavía."}
-            </p>
+            <p className="queue__empty">{queue === "PROCESSING" ? "Nada por revisar." : "Vacío."}</p>
           ) : (
             <ul className="queue__list">
               {shown.map((c) => (
@@ -232,7 +221,7 @@ export function Review() {
 
 const LIST_NAMES: Record<string, string> = {
   "OFAC SDN": "la Lista Clinton (OFAC SDN)",
-  UN: "la Lista Consolidada del Consejo de Seguridad de la ONU",
+  UN: "ONU",
 };
 
 const BY: Record<string, string> = { cédula: "por número de cédula", NIT: "por NIT", name: "por nombre" };
@@ -362,7 +351,7 @@ function DossierBody({
               <li key={w}>{warningEs(w)}</li>
             ))}
           </ul>
-          <p>Verifica que no sea la misma persona antes de aprobar.</p>
+          <p>Confirma que no sea la misma persona.</p>
         </div>
       )}
 
@@ -383,8 +372,8 @@ function DossierBody({
 
       <p className="muted consent">
         {c.consent
-          ? `Autorizó el tratamiento de datos (Ley 1581 de 2012, versión ${c.consent.version}) el ${when(c.consent.at)}`
-          : "Sin autorización de tratamiento de datos registrada."}
+          ? `Autorizó datos (Ley 1581, ${c.consent.version}) el ${when(c.consent.at)}`
+          : "Sin autorización de datos."}
       </p>
 
       {checks && <Background c={c} token={token} checks={checks} onChecked={() => setChecksRun((n) => n + 1)} />}
@@ -408,10 +397,7 @@ function DossierBody({
             {approvals.length > 0 && `. ${approvals.map((a) => `${a.officer}, ${when(a.at)}`).join(" ")}`}
           </p>
           {c.status === "PROCESSING" && approvedByMe && (
-            <p className="muted">
-              Ya aprobaste este expediente. Falta la aprobación de otro oficial; para darla en la demo, usa «Entrar como
-              otro oficial» arriba.
-            </p>
+            <p className="muted">Ya aprobaste. Falta otro oficial: «Entrar como otro oficial».</p>
           )}
         </div>
       )}
@@ -445,7 +431,7 @@ function DossierBody({
             >
               {busy === "accept"
                 ? last
-                  ? "Firmando la constancia en Stellar…"
+                  ? "Firmando en Stellar…"
                   : "Aprobando…"
                 : last
                   ? "Aprobar y registrar en Stellar"
@@ -465,7 +451,7 @@ function DossierBody({
             void act("reject", () => decide(token, c.id, "REJECTED", message));
           }}
         >
-          <label htmlFor="msg">Qué debe corregir (lo verá la persona)</label>
+          <label htmlFor="msg">Qué corregir (lo verá la persona)</label>
           <textarea id="msg" rows={3} value={message} onChange={(e) => setMessage(e.target.value)} />
           <div className="actions">
             <button className="btn btn--danger" disabled={!!busy || !message.trim()}>
@@ -511,8 +497,8 @@ function DossierBody({
 
 const RISK_TEXT: Record<string, string> = {
   low: "Debida diligencia simplificada.",
-  medium: "Revisa con atención el origen de los fondos.",
-  high: "Solo se aprueba con verificación reforzada (documentos). Conviene revisar también las fuentes oficiales.",
+  medium: "Revisa el origen de los fondos.",
+  high: "Solo con verificación reforzada.",
 };
 
 function RiskBox({ c }: { c: OfficerCustomer }) {
@@ -534,7 +520,7 @@ function Owners({ text }: { text: string }) {
     .filter((p) => p.length === 3);
   return (
     <table className="owners">
-      <caption>Beneficiarios finales (también cruzados con las listas)</caption>
+      <caption>Beneficiarios finales</caption>
       <thead>
         <tr>
           <th scope="col">Nombre</th>
@@ -563,7 +549,7 @@ function Owners({ text }: { text: string }) {
  */
 const MANUAL_SOURCES = [
   {
-    name: "Procuraduría, antecedentes disciplinarios (incluye inhabilidades penales y fiscales)",
+    name: "Procuraduría, antecedentes",
     url: "https://apps.procuraduria.gov.co/webcert/inicio.aspx?tpo=1",
   },
   {
@@ -571,11 +557,11 @@ const MANUAL_SOURCES = [
     url: "https://srvcnpc.policia.gov.co/PSC/frm_cnp_consulta.aspx",
   },
   {
-    name: "Función Pública, listado de personas expuestas políticamente",
+    name: "Función Pública, PEP",
     url: "https://www.funcionpublica.gov.co/fdci/consultaCiudadana/consultaPEP",
   },
   {
-    name: "Rama Judicial, procesos por nombre o razón social",
+    name: "Rama Judicial, procesos",
     url: "https://consultaprocesos.ramajudicial.gov.co/Procesos/NombreRazonSocial",
   },
 ];
@@ -586,11 +572,8 @@ function ManualChecks({ c }: { c: OfficerCustomer }) {
   const doc = c.fields.id_number ?? c.fields["organization.registration_number"];
   return (
     <details className="manual" open={c.risk.level === "high"}>
-      <summary>Consultar fuentes oficiales colombianas a mano</summary>
-      <p className="muted">
-        No tienen API pública: ábrelas con el documento {doc ? <strong>{doc}</strong> : null}. La persona lo autorizó al
-        enviar su expediente.
-      </p>
+      <summary>Fuentes oficiales (manual)</summary>
+      <p className="muted">Documento: {doc ? <strong>{doc}</strong> : null}</p>
       <ul>
         {MANUAL_SOURCES.map((s) => (
           <li key={s.url}>
@@ -650,11 +633,7 @@ function Background({
   return (
     <section className="background">
       <h3>Antecedentes {checks.simulated && <span className="simulated">Simulado</span>}</h3>
-      <p className="muted">
-        {checks.simulated
-          ? "Este servidor no tiene proveedor configurado: los resultados son de demostración. Con un token de Verifik, la consulta es real."
-          : "Consulta real a través de Verifik, con la autorización que la persona dio al enviar su expediente. Cada consulta tiene costo y queda en el registro de accesos."}
-      </p>
+      <p className="muted">{checks.simulated ? "Resultados simulados." : "Consulta real vía Verifik. Tiene costo."}</p>
       {check && !stale && (
         <>
           <ul className="background__results">
@@ -673,11 +652,7 @@ function Background({
       {error && <p className="notice notice--bad">{error}</p>}
       {c.status === "PROCESSING" && (
         <button type="button" className="btn btn--quiet" disabled={busy || !c.consent} onClick={() => void run()}>
-          {busy
-            ? "Consultando…"
-            : check && !stale
-              ? "Consultar de nuevo"
-              : `Consultar antecedentes de ${c.fields.id_number}`}
+          {busy ? "Consultando…" : check && !stale ? "Consultar de nuevo" : `Consultar antecedentes`}
         </button>
       )}
     </section>
@@ -706,13 +681,9 @@ function Access({ token, id, stamp }: { token: string; id: string; stamp: string
   return (
     <details className="access">
       <summary>
-        Quién ha visto este expediente ({log.entries.length}){" "}
-        {log.chain_intact ? "" : <span className="flag">El registro fue alterado</span>}
+        Accesos ({log.entries.length}) {log.chain_intact ? "" : <span className="flag">El registro fue alterado</span>}
       </summary>
-      <p className="muted">
-        Cada apertura y cada decisión queda en un registro encadenado con hashes: si alguien borra o cambia una línea,
-        se nota.
-      </p>
+      <p className="muted">Encadenado con hashes: un cambio se nota.</p>
       <ol>
         {log.entries.map((e) => (
           <li key={e.hash}>

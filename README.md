@@ -22,6 +22,32 @@ Network, Stellar). Este repositorio es un fork de
 el tesoro base vienen de ahí. Lo que construyó el equipo responde la pregunta del reto, *¿cómo
 sabe una fundación quién le dona, y cómo sabe un donante que la fundación es real?*
 
+### Cómo probar en 5 minutos
+
+1. **Sin instalar nada: https://constancia.rodion.com.co**, la demo publicada, escribiendo en
+   testnet. En «Donar» crea una cuenta de prueba, llena el formulario y envíalo; en «Revisión»
+   entra como `demo-oficial` y aprueba, pulsa «Entrar como otro oficial», entra como
+   `demo-oficial-2` y aprueba: la constancia queda en Stellar. Vuelve a «Donar» y dona. Su
+   [`stellar.toml`](https://constancia.rodion.com.co/.well-known/stellar.toml) anuncia SEP-10 y
+   SEP-12. El verificador acreditado en `identity-registry` apunta a ese mismo dominio
+   ([propuesta](https://stellar.expert/explorer/testnet/tx/fdf66b6eae6a3eaf3a6da168fd4b8a829c5ebf4c2ace5e7fe7c5338df74e4de5)
+   y [aprobación](https://stellar.expert/explorer/testnet/tx/9d78c3c9dca77f99692a97d6f922118f27d564218118b59b1f6000b494db15b5)
+   del consejo), así que cualquiera puede ir de la constancia en cadena al verificador que la
+   firmó. Las transacciones de la demo también están en
+   [En testnet, verificable ya](#en-testnet-verificable-ya), con enlaces al explorador.
+2. **Con Node.js 20 o más, desde la terminal** (consulta pública en cadena, sin cuenta ni llaves):
+   ver [Pruébalo desde la terminal](#pruébalo-desde-la-terminal).
+3. **La demo web, con Node.js 20 o más y bash:** `scripts/demo-web.sh` y abre http://localhost:8642.
+   Sin la llave del verificador corre en modo simulado: el flujo SEP-10, SEP-12 y la revisión de
+   los dos oficiales funcionan igual, pero las constancias no se escriben en cadena, así que la
+   donación la rechaza el tesoro. Oficiales: `demo-oficial` (Ana Gómez) y `demo-oficial-2`
+   (Luis Pérez). Datos para probar:
+   - nombre «Salvatore Mancuso»: aparece en la Lista Clinton (OFAC SDN);
+   - «¿Persona expuesta políticamente?» → «Sí»: riesgo alto, pasa a verificación reforzada;
+   - cédula `1000000001`: «Consultar antecedentes» muestra registros (simulados, y lo dice).
+4. **Todo en testnet, con constancias reales:** `scripts/demo-identity.sh` (Stellar CLI 27) crea y
+   acredita un verificador propio; después `scripts/demo-web.sh`.
+
 - **La fundación sabe quién le dona.** Un verificador acreditado revisa al donante con SEP-12
   (KYC si es persona, KYB si es empresa) y lo atesta en `identity-registry`. El tesoro de la
   fundación rechaza en cadena el dinero de direcciones no verificadas.
@@ -75,6 +101,8 @@ XLM, exige donantes y beneficiarios verificados). Todos los datos son de demo; e
 | Un pago a una dirección sin verificar | Rechazado al proponerlo: `Error(Contract, #19)` `PayeeNotVerified` |
 | El consejo revoca al donante | [propuesta](https://stellar.expert/explorer/testnet/tx/a56c10a9d1fb3d6c503983d321c0e2aa18fab91ff28dabb3551394bf3ea2f3bd) · [aprobación](https://stellar.expert/explorer/testnet/tx/62830c9b054d53a6857d8e36ac116690ba656be0b5c806c0e39ae76d09640562) |
 | El donante revocado intenta donar, y el verificador intenta atestarlo de nuevo | Rechazados: `#17` `DonorNotVerified` y `#14` `BlockedByCouncil` |
+| El consejo apunta el verificador a su dominio real, `constancia.rodion.com.co` | [propuesta](https://stellar.expert/explorer/testnet/tx/fdf66b6eae6a3eaf3a6da168fd4b8a829c5ebf4c2ace5e7fe7c5338df74e4de5) · [aprobación](https://stellar.expert/explorer/testnet/tx/9d78c3c9dca77f99692a97d6f922118f27d564218118b59b1f6000b494db15b5) |
+| En la demo publicada, dos oficiales aprueban a un donante y este dona 10 XLM | [constancia](https://stellar.expert/explorer/testnet/tx/84041c90bb8d4d61c4398f5a8ecf2686093dcb105ae42c2d69fb5c019bc0953b) · [donación](https://stellar.expert/explorer/testnet/tx/40a3a265d5911fa985c69ac033d5bb348d876cdcefbd0197ba5342380bcb7fa5) |
 
 Los rechazos ocurren en la simulación, así que no llegan al ledger. Todo está registrado en
 [`deployments/testnet.json`](deployments/testnet.json).
@@ -118,7 +146,7 @@ Cada run de CI publica los hashes en su resumen.
   con la segunda, el verificador firma la constancia en testnet. Uno solo basta para rechazar o
   revocar. Cada expediente tiene un nivel de riesgo (bajo, medio, alto): uno alto, como un PEP o
   una coincidencia en listas, solo se aprueba con verificación reforzada, sin decirle a la persona
-  por qué. La cola no muestra datos personales; abrir un expediente, ver un documento y decidir
+  por qué. La cola solo muestra iniciales y el nivel de riesgo, no datos personales; abrir un expediente, ver un documento y decidir
   queda en un registro de accesos encadenado con hashes. Los antecedentes judiciales (Policía) y
   disciplinarios (Procuraduría) se consultan por cédula con un botón, a través de Verifik, con la
   autorización de la persona; sin token, la demo usa resultados simulados y lo dice. Para otras
@@ -154,6 +182,20 @@ El primero muestra que el tesoro de la fundación tiene KYB verificado; el segun
 revocado por el consejo ya no puede donar. Para repetir toda la historia con contratos y cuentas
 nuevos: `scripts/demo-identity.sh` (Stellar CLI 27). Las pruebas: `make test` (contratos),
 `npm test` en `services/sep12-kyc-server` y en `examples/identity-check`.
+
+### Límites que declaramos
+
+- **Los cuatro ojos los aplica el verificador, no el contrato.** `identity-registry` acepta la
+  firma de un verificador acreditado; que dos oficiales distintos aprueben antes de firmar es una
+  regla del servidor de referencia, que queda registrada en la evidencia sellada.
+- **El registro de accesos no está anclado en cadena.** Sus hashes encadenados delatan una línea
+  borrada o cambiada, pero quien controle el disco podría reescribirlo entero. Anclar su último
+  hash en testnet sería el siguiente paso.
+- **Los oficiales entran con tokens fijos**, sin SEP-10 ni segundo factor. En producción
+  entrarían con su propia cuenta y MFA.
+- **La demo publicada es una sola instancia en un VPS**, sin alta disponibilidad, y la usa
+  cualquiera con los tokens de oficial de demostración: no subas datos reales.
+- **Antecedentes por cédula:** sin token de Verifik, los resultados son simulados y la app lo dice.
 
 ## Proof of Spend
 

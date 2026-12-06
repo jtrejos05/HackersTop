@@ -31,14 +31,12 @@ export const FIELD_LABELS: Record<string, string> = {
 };
 
 export const FIELD_HINTS: Record<string, string> = {
-  "organization.registration_number": "Con el dígito de verificación, por ejemplo 900123456-8.",
-  stellar_treasury:
-    "La dirección C… de la tesorería de la fundación. Si tu cuenta la administra, también quedará verificada y los donantes podrán comprobarla.",
-  "organization.photo_incorporation_doc": "Expedido por la Cámara de Comercio hace menos de 30 días.",
+  "organization.registration_number": "Con dígito de verificación: 900123456-8.",
+  stellar_treasury: "Dirección C… de la tesorería. Si la administras, también queda verificada.",
+  "organization.photo_incorporation_doc": "De menos de 30 días.",
   photo_proof_residence: "Opcional.",
-  beneficial_owners:
-    "Quienes tienen el 5 % o más o controlan la fundación (DIAN, Resolución 164 de 2021). Uno por línea: nombre, cédula, porcentaje.",
-  pep: "Si ejerces o ejerciste en los últimos años un cargo público de alto nivel, o eres familiar o socio cercano de quien lo hace (Decreto 830 de 2021).",
+  beneficial_owners: "Con 5 % o más, o control. Uno por línea: nombre, cédula, porcentaje.",
+  pep: "Cargo público alto, tuyo o de un familiar o socio cercano.",
 };
 
 /** Spanish labels of the choices the verifier offers. */
@@ -101,16 +99,16 @@ const ERRORS: [RegExp, string][] = [
   [/valid email/, "Ese correo no parece válido."],
   [/ISO 3166-1/, "Elige un país de la lista."],
   [/valid date/, "Usa una fecha válida."],
-  [/at least 18/, "Para donar tienes que ser mayor de edad."],
+  [/at least 18/, "Debes ser mayor de edad."],
   [/6 to 10 digits/, "La cédula tiene entre 6 y 10 dígitos."],
   [/4 to 20 letters/, "Usa entre 4 y 20 letras o números."],
-  [/valid NIT/, "Ese NIT no es válido: revisa el número y el dígito de verificación."],
+  [/valid NIT/, "NIT no válido."],
   [/registration number/, "Ese número de registro no es válido."],
-  [/contract id|C\.\.\./i, "Debe ser la dirección de un contrato (empieza por C)."],
-  [/https?|website|URL/i, "Usa una dirección web completa, por ejemplo https://fundacion.org."],
+  [/contract id|C\.\.\./i, "Debe empezar por C."],
+  [/https?|website|URL/i, "Usa una URL completa: https://…"],
   [/Describe the origin/, "Cuéntanos de dónde vienen los fondos."],
   [/public office/, "Escribe el cargo y las fechas."],
-  [/name, id number, percentage/, "Escribe cada beneficiario así: nombre, cédula, porcentaje."],
+  [/name, id number, percentage/, "Formato: nombre, cédula, porcentaje."],
   [/more than 100/, "Los porcentajes suman más de 100."],
   [/between 0 and 100/, "Cada porcentaje debe estar entre 0 y 100."],
   [/at least one beneficial owner/, "Escribe al menos un beneficiario final."],
@@ -124,13 +122,13 @@ export function fieldError(message: string): string {
 /** Messages of the verifier's API, in the app's language. */
 export function apiMessage(message: string): string {
   if (/not an admin of stellar_treasury/.test(message)) {
-    return "Tu cuenta no administra esa tesorería, así que no podemos verificarla a tu nombre. Quita ese campo o usa la cuenta de un administrador.";
+    return "No administras esa tesorería. Quita el campo o usa la cuenta de un administrador.";
   }
   if (/not PROCESSING/.test(message)) return "Ese expediente ya fue decidido.";
   if (/different officer/.test(message)) {
-    return "Ya aprobaste este expediente. La segunda aprobación tiene que darla otro oficial.";
+    return "Ya aprobaste. Falta otro oficial.";
   }
-  if (/in progress/.test(message)) return "Otro oficial está decidiendo este expediente en este momento.";
+  if (/in progress/.test(message)) return "Otro oficial lo está decidiendo.";
   if (/Officer token/.test(message)) return "Ese token de oficial no es válido.";
   return message;
 }
@@ -138,11 +136,11 @@ export function apiMessage(message: string): string {
 export const CONTRACT_ERRORS: Record<number, { title: string; body: string }> = {
   17: {
     title: "La fundación no aceptó la donación",
-    body: "Su tesorería solo recibe dinero de donantes verificados, y tu cuenta todavía no lo está. Lo decidió el contrato en la cadena, no una persona.",
+    body: "Solo acepta donantes verificados. Lo decidió el contrato, no una persona.",
   },
   19: {
     title: "Ese pago no salió",
-    body: "La tesorería solo paga a proveedores verificados.",
+    body: "Solo paga a proveedores verificados.",
   },
 };
 

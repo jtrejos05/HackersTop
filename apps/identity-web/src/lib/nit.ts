@@ -14,12 +14,14 @@ export function nitCheckDigit(base: string): number {
 }
 
 export type NitCheck =
-  | { ok: true; base: string; dv: number }
-  | { ok: false; reason: "format" | "digit"; expected?: number };
+  { ok: true; base: string; dv: number } | { ok: false; reason: "format" | "digit"; expected?: number };
 
 /** Accepts `900123456-8`, `900.123.456-8` or `9001234568`. */
 export function checkNit(input: string): NitCheck {
-  const m = input.trim().replace(/\s/g, "").match(/^([\d.]{6,18})-?(\d)$/);
+  const m = input
+    .trim()
+    .replace(/\s/g, "")
+    .match(/^([\d.]{6,18})-?(\d)$/);
   if (!m) return { ok: false, reason: "format" };
   const base = m[1]!.replace(/\./g, "");
   if (base.length < 6 || base.length > 15) return { ok: false, reason: "format" };
