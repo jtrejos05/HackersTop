@@ -5,7 +5,7 @@ import { checkNit, nitCheckDigit } from "../lib/nit";
 import { apiMessage, CHOICES, COUNTRIES, FIELD_HINTS, FIELD_LABELS, fieldError, ID_TYPES } from "../lib/text";
 
 /** The data processing authorization this form shows; the verifier records its version and date. */
-export const CONSENT_VERSION = "ley1581-2026-12";
+export const CONSENT_VERSION = "ley1581-2026-12b";
 
 const ORDER = Object.keys(FIELD_LABELS);
 /** Shown, and required, only when the answer above calls for them. */
@@ -196,8 +196,8 @@ export function CustomerForm({
       <label className="consent">
         <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
         <span>
-          Autorizo el tratamiento de mis datos para verificarme y cruzarlos con listas OFAC y ONU (Ley 1581 de 2012).
-          Declaro que son ciertos. ({CONSENT_VERSION})
+          Autorizo el tratamiento de mis datos para verificarme, cruzarlos con listas OFAC y ONU y consultar mis
+          antecedentes en Policía y Procuraduría (Ley 1581 de 2012). Declaro que son ciertos. ({CONSENT_VERSION})
         </span>
       </label>
 

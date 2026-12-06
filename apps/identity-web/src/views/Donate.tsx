@@ -418,6 +418,13 @@ function DonateStep({ kp, token }: { kp: Keypair; token: string }) {
             </ul>
           </div>
         )}
+        <p className="muted">
+          Gastos auditables con{" "}
+          <a href="https://github.com/jtrejos05/HackersTop#proof-of-spend" target="_blank" rel="noreferrer">
+            Proof of Spend
+          </a>
+          .
+        </p>
       </section>
       {certFor && <Certificate key={certFor.hash} token={token} donor={kp.publicKey()} donation={certFor} />}
     </div>

@@ -187,7 +187,11 @@ function NitCheck({ subjectRef }: { subjectRef: string }) {
         </p>
       )}
       <p className="nitcheck__note">
-        La cadena guarda <span className="hash">sha256("kyb:COL:" + NIT)</span>; se calcula en tu navegador.
+        La cadena guarda <span className="hash">sha256("kyb:COL:" + NIT)</span>; se calcula en tu navegador. NIT en el{" "}
+        <a href="https://www.rues.org.co/" target="_blank" rel="noreferrer">
+          RUES
+        </a>
+        .
       </p>
     </form>
   );

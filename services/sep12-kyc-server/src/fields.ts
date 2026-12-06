@@ -22,7 +22,7 @@ export interface CustomerType {
 }
 
 /** Version of the data processing authorization (Ley 1581 de 2012) customers accept. */
-export const CONSENT_VERSION = "ley1581-2026-12";
+export const CONSENT_VERSION = "ley1581-2026-12b";
 
 /**
  * Declarations every Colombian onboarding asks for (SARLAFT): the origin of
