@@ -167,8 +167,7 @@ scripts/demo-web.sh        # http://localhost:8642, oficiales: demo-oficial y de
 
 La demo web firma constancias con la llave de un verificador acreditado, que no se publica.
 `scripts/demo-identity.sh` crea uno nuevo, despliega sus propios contratos y los anota en
-`deployments/testnet.json`, de donde los lee la app. No hagas commit de ese cambio si quieres
-conservar la evidencia de arriba.
+`deployments/testnet.json`, de donde los lee la app.
 
 ![La constancia de la fundación de demo, sellada y leída de testnet](docs/img/constancia-web.png)
 
