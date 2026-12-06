@@ -1,7 +1,15 @@
 import { useEffect, useState } from "react";
 
 import { Constancia } from "../components/Constancia";
-import { identityOf, isAddress, policyOf, type Policy, type Standing } from "../lib/chain";
+import {
+  homeDomainOf,
+  identityOf,
+  isAddress,
+  policyOf,
+  treasuryAdmins,
+  type Policy,
+  type Standing,
+} from "../lib/chain";
 import { FOUNDATION, FOUNDATION_DOMAIN, REVOKED_DONOR } from "../lib/config";
 import { isDomain, readFoundationToml, type Published } from "../lib/foundation-toml";
 
@@ -52,6 +60,9 @@ export function Check() {
         return;
       }
       target = published.treasury;
+      const admins = await treasuryAdmins(target).catch(() => []);
+      const homes = await Promise.all(admins.map((a) => homeDomainOf(a).catch(() => undefined)));
+      published.confirmed = homes.includes(input.toLowerCase());
     }
     try {
       const [id, policy] = await Promise.all([
