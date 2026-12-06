@@ -7,18 +7,10 @@ import express, { type NextFunction, type Request, type Response } from "express
 import multer from "multer";
 
 import { hashToken, type Config } from "./config.js";
-import {
-  HttpError,
-  approve,
-  notify,
-  recompute,
-  reject,
-  revokeAll,
-  view,
-} from "./customers.js";
+import { HttpError, approve, notify, recompute, reject, revokeAll, view } from "./customers.js";
 import { CONSENT_VERSION, CUSTOMER_TYPES, DEFAULT_TYPE, customerType } from "./fields.js";
 import type { Registry } from "./registry.js";
-import { requireAuth, sep10Router, type Auth } from "./sep10.js";
+import { requireAuth, sep10Router, type Auth, type SigningKeyOf } from "./sep10.js";
 import type { Customer, Store } from "./store.js";
 
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
@@ -28,6 +20,8 @@ export interface Deps {
   config: Config;
   store: Store;
   registry: Registry;
+  /** How SEP-10 reads a client_domain's SIGNING_KEY; stellar.toml over HTTPS by default. */
+  clientDomainKey?: SigningKeyOf;
 }
 
 function auth(res: Response): Auth {
@@ -79,7 +73,7 @@ function typeOf(value: unknown): string {
   return t;
 }
 
-export function createApp({ config, store, registry }: Deps) {
+export function createApp({ config, store, registry, clientDomainKey }: Deps) {
   const app = express();
   app.disable("x-powered-by");
   app.use(express.json({ limit: "100kb" }));
@@ -114,12 +108,15 @@ export function createApp({ config, store, registry }: Deps) {
       `ORG_DESCRIPTION = ${q(config.org.description)}`,
       ...(config.org.email ? [`ORG_OFFICIAL_EMAIL = ${q(config.org.email)}`] : []),
     );
-    res.type("text/plain").set("Access-Control-Allow-Origin", "*").send(`${lines.join("\n")}\n`);
+    res
+      .type("text/plain")
+      .set("Access-Control-Allow-Origin", "*")
+      .send(`${lines.join("\n")}\n`);
   });
 
   // ---- SEP-10 ----
 
-  app.use(sep10Router(config));
+  app.use(sep10Router(config, clientDomainKey));
 
   // ---- SEP-12 ----
 
@@ -235,10 +232,7 @@ export function createApp({ config, store, registry }: Deps) {
     if (!StrKey.isValidEd25519PublicKey(address) && !StrKey.isValidContract(address)) {
       throw new HttpError(400, "Not a Stellar account or contract address");
     }
-    const [kyc, kyb] = await Promise.all([
-      registry.status(address, "Kyc"),
-      registry.status(address, "Kyb"),
-    ]);
+    const [kyc, kyb] = await Promise.all([registry.status(address, "Kyc"), registry.status(address, "Kyb")]);
     res.set("Access-Control-Allow-Origin", "*").json({ address, kyc, kyb });
   });
 
@@ -309,7 +303,26 @@ export function createApp({ config, store, registry }: Deps) {
   /** Every access to a file and every decision on it, and whether the log's hash chain is intact. */
   app.get("/admin/customers/:id/access", officer, (req, res) => {
     const id = String(req.params.id);
-    res.json({ entries: store.access.forCustomer(id), chain_intact: store.access.verify() === -1 });
+    res.json({
+      entries: store.access.forCustomer(id),
+      chain_intact: store.access.verify() === -1,
+      anchor: store.access.lastAnchor() ?? null,
+    });
+  });
+
+  /**
+   * Public: whether the access log still contains the hash the verifier
+   * anchored on chain. Hashes and counts only, no customer data.
+   */
+  app.get("/access-log/anchor", async (_req, res) => {
+    const onChain = (await registry.anchoredHead().catch(() => undefined)) ?? null;
+    res.set("Access-Control-Allow-Origin", "*").json({
+      entries: store.access.size,
+      chain_intact: store.access.verify() === -1,
+      last_anchor: store.access.lastAnchor() ?? null,
+      on_chain: onChain,
+      matches_chain: onChain === null ? null : store.access.contains(onChain),
+    });
   });
 
   /** Who this token belongs to, and how many officers must approve a file. */
@@ -360,7 +373,8 @@ export function createApp({ config, store, registry }: Deps) {
     }
     const type = docTypeOf(c.fields.id_type);
     const number = (c.fields.id_number ?? "").replace(/[.\s-]/g, "");
-    if (!type || !number) throw new HttpError(409, "Only a Colombian cédula, a cédula de extranjería or a passport can be checked");
+    if (!type || !number)
+      throw new HttpError(409, "Only a Colombian cédula, a cédula de extranjería or a passport can be checked");
     const results = await provider.check(type, number);
     c.background = {
       at: new Date().toISOString(),

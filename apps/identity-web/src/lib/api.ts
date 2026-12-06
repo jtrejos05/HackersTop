@@ -194,7 +194,14 @@ export interface AccessEntry {
   hash: string;
 }
 
-export function accessLog(token: string, id: string): Promise<{ entries: AccessEntry[]; chain_intact: boolean }> {
+export interface AccessLogView {
+  entries: AccessEntry[];
+  chain_intact: boolean;
+  /** The last hash of the whole log anchored on chain. */
+  anchor: { at: string; index: number; hash: string; tx?: string } | null;
+}
+
+export function accessLog(token: string, id: string): Promise<AccessLogView> {
   return call(`/admin/customers/${id}/access`, { headers: officer(token) });
 }
 

@@ -28,6 +28,9 @@ All notable changes to this project are documented here. The format follows
 - `services/sep12-kyc-server`: screening against OFAC SDN and the UN consolidated list, from a
   dated snapshot (`sanctions/`, `npm run sanctions:update`), by name and by Colombian cédula or
   NIT; the evidence record names the lists and their dates (`screened_against`).
+- `services/sep12-kyc-server`: SEP-10 `client_domain` (the wallet's `SIGNING_KEY` must also sign;
+  the JWT carries the domain); the access log's latest hash is anchored on chain every
+  `ANCHOR_EVERY_MINUTES`, checked by `GET /access-log/anchor`.
 - `services/sep12-kyc-server`: the review queue names people by their initials only;
   `stellar.toml` adds `VERSION`, the verifier account (`ACCOUNTS`) and a `[DOCUMENTATION]` table
   (`ORG_NAME`, `ORG_URL`, `ORG_DESCRIPTION`, `ORG_OFFICIAL_EMAIL`). `scripts/demo-web.sh` runs

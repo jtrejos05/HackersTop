@@ -6,6 +6,9 @@ import {
   BASE_FEE,
   Contract,
   Keypair,
+  Memo,
+  Operation,
+  type Transaction,
   TransactionBuilder,
   nativeToScVal,
   rpc,
@@ -37,7 +40,17 @@ export interface Registry {
   status(subject: string, kind: Kind): Promise<IdentityStatus>;
   /** Whether `account` is an admin of the budget-treasury `treasury`. */
   isTreasuryAdmin(treasury: string, account: string): Promise<boolean>;
+  /**
+   * Publishes the access log's latest hash from the verifier account: data
+   * entry `access_log` plus a hash memo, so every anchor stays in its history.
+   */
+  anchor(hash: string): Promise<string | undefined>;
+  /** The hash the verifier account last anchored, if any. */
+  anchoredHead(): Promise<string | undefined>;
 }
+
+/** Name of the verifier account's data entry that holds the anchored hash. */
+export const ANCHOR_DATA = "access_log";
 
 // ---- Encoding of contract types (contracts/identity-registry/src/types.rs) ----
 
@@ -55,9 +68,7 @@ export function claimToScVal(c: Claim): xdr.ScVal {
     ["level", nativeToScVal(c.level, { type: "u32" })],
     ["subject_ref", xdr.ScVal.scvBytes(hex32(c.subjectRef))],
   ];
-  return xdr.ScVal.scvMap(
-    fields.map(([k, v]) => new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol(k), val: v })),
-  );
+  return xdr.ScVal.scvMap(fields.map(([k, v]) => new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol(k), val: v })));
 }
 
 function hex32(h: string): Buffer {
@@ -107,11 +118,13 @@ export class SorobanRegistry implements Registry {
   }
 
   private async send(method: string, args: xdr.ScVal[]): Promise<string> {
-    const prepared = await this.server.prepareTransaction(
-      await this.build(this.registry, method, args),
-    );
-    prepared.sign(this.keypair);
-    const sent = await this.server.sendTransaction(prepared);
+    const prepared = await this.server.prepareTransaction(await this.build(this.registry, method, args));
+    return this.submit(prepared, method);
+  }
+
+  private async submit(tx: Transaction, method: string): Promise<string> {
+    tx.sign(this.keypair);
+    const sent = await this.server.sendTransaction(tx);
     if (sent.status === "ERROR") {
       throw new Error(`${method} was refused: ${sent.errorResult?.toXDR("base64")}`);
     }
@@ -152,10 +165,27 @@ export class SorobanRegistry implements Registry {
   }
 
   async isTreasuryAdmin(treasury: string, account: string): Promise<boolean> {
-    const native = await this.read(new Contract(treasury), "role", [
-      nativeToScVal(account, { type: "address" }),
-    ]);
+    const native = await this.read(new Contract(treasury), "role", [nativeToScVal(account, { type: "address" })]);
     return variant(native) === "Admin";
+  }
+
+  async anchor(hash: string): Promise<string> {
+    const account = await this.server.getAccount(this.keypair.publicKey());
+    const tx = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: this.networkPassphrase })
+      .addOperation(Operation.manageData({ name: ANCHOR_DATA, value: Buffer.from(hash, "hex") }))
+      .addMemo(Memo.hash(hash))
+      .setTimeout(60)
+      .build();
+    return this.submit(tx, "anchor");
+  }
+
+  async anchoredHead(): Promise<string | undefined> {
+    const key = xdr.LedgerKey.data(
+      new xdr.LedgerKeyData({ accountId: this.keypair.xdrAccountId(), dataName: ANCHOR_DATA }),
+    );
+    const { entries } = await this.server.getLedgerEntries(key);
+    const entry = entries[0]?.val;
+    return entry?.type === "data" ? Buffer.from(entry.data.dataValue.value).toString("hex") : undefined;
   }
 }
 
@@ -198,5 +228,16 @@ export class DryRunRegistry implements Registry {
 
   async isTreasuryAdmin(treasury: string, account: string): Promise<boolean> {
     return (this.treasuryAdmins[treasury] ?? []).includes(account);
+  }
+
+  readonly anchors: string[] = [];
+
+  async anchor(hash: string): Promise<undefined> {
+    this.anchors.push(hash);
+    return undefined;
+  }
+
+  async anchoredHead(): Promise<string | undefined> {
+    return this.anchors.at(-1);
   }
 }
