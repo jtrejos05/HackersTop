@@ -9,7 +9,7 @@ leaves this server.
 | Standard | Endpoint | What it does |
 |---|---|---|
 | SEP-1 | `GET /.well-known/stellar.toml` | Announces `SIGNING_KEY`, `WEB_AUTH_ENDPOINT`, `KYC_SERVER`, the verifier in `ACCOUNTS` and `IDENTITY_REGISTRY` |
-| SEP-10 | `GET /auth`, `POST /auth` | Challenge signed by the account's key → JWT. With `client_domain`, the wallet's `SIGNING_KEY` must sign too, and the JWT carries the domain |
+| SEP-10 | `GET /auth`, `POST /auth` | Challenge signed by the account's key → JWT. With `client_domain`, the wallet's `SIGNING_KEY` must sign too, and the JWT carries the domain. That stellar.toml is fetched over HTTPS from public addresses only (`src/public-fetch.ts`) |
 | SEP-12 | `GET /customer` | Status and the SEP-9 fields still needed, per `type` (`donor`, `donor-enhanced`, `organization`, `organization-enhanced`) |
 | SEP-12 | `PUT /customer` | Sends fields (JSON, form or multipart for documents); automatic checks run at once. New data on an accepted file revokes its attestations (`updated`) and sends it back to review |
 | SEP-12 | `PUT /customer/callback` | Status changes are POSTed to an https URL, signed with `SIGNING_KEY` |

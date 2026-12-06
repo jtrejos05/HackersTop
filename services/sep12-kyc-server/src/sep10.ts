@@ -11,11 +11,12 @@
  * then also needs the SIGNING_KEY published in that domain's stellar.toml,
  * and the token carries the domain.
  */
-import { Keypair, StellarToml, StrKey, WebAuth, type Transaction } from "@stellar/stellar-sdk";
+import { Keypair, StrKey, WebAuth, type Transaction } from "@stellar/stellar-sdk";
 import { Router, type NextFunction, type Request, type Response } from "express";
 import jwt from "jsonwebtoken";
 
 import type { Config } from "./config.js";
+import { fetchPublicText } from "./public-fetch.js";
 
 export interface Auth {
   account: string;
@@ -25,10 +26,17 @@ export interface Auth {
 /** The SIGNING_KEY a domain publishes in its stellar.toml. */
 export type SigningKeyOf = (domain: string) => Promise<string>;
 
+/** The top-level SIGNING_KEY of a stellar.toml, if it is a valid account key. */
+export function signingKeyIn(toml: string): string | undefined {
+  const top = toml.split(/^\s*\[/m)[0]!;
+  const key = /^\s*SIGNING_KEY\s*=\s*["']([A-Z2-7]{56})["']\s*(#.*)?$/m.exec(top)?.[1];
+  return key && StrKey.isValidEd25519PublicKey(key) ? key : undefined;
+}
+
+/** Reads it over HTTPS from a public host only (public-fetch.ts). */
 export const tomlSigningKey: SigningKeyOf = async (domain) => {
-  const toml = await StellarToml.Resolver.resolve(domain, { timeout: 5000 });
-  const key = toml.SIGNING_KEY;
-  if (typeof key !== "string" || !StrKey.isValidEd25519PublicKey(key)) throw new Error("no SIGNING_KEY");
+  const key = signingKeyIn(await fetchPublicText(`https://${domain}/.well-known/stellar.toml`));
+  if (!key) throw new Error("no SIGNING_KEY");
   return key;
 };
 

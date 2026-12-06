@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import type { Policy, Standing } from "../lib/chain";
 import { addressUrl } from "../lib/config";
+import type { Published } from "../lib/foundation-toml";
 import { checkNit, formatNit, kybSubjectRef } from "../lib/nit";
 import { dateEs, levelName, shortAddr } from "../lib/text";
 import { Seal, type SealTone } from "./Seal";
@@ -62,12 +63,15 @@ export function Constancia({
   kyc,
   kyb,
   policy,
+  published,
   land,
 }: {
   address: string;
   kyc: Standing;
   kyb: Standing;
   policy?: Policy | null;
+  /** The domain whose stellar.toml names this treasury. */
+  published?: Published;
   land?: boolean;
 }) {
   const s = mainStanding(kyc, kyb);
@@ -93,6 +97,16 @@ export function Constancia({
               </a>
             </dd>
           </div>
+          {published && (
+            <div>
+              <dt>Publicada por</dt>
+              <dd>
+                <a href={`https://${published.domain}/.well-known/stellar.toml`} target="_blank" rel="noreferrer">
+                  {published.domain}
+                </a>
+              </dd>
+            </div>
+          )}
           {s.status !== "None" && (
             <>
               <div>
@@ -133,19 +147,28 @@ export function Constancia({
             </div>
           )}
         </dl>
-        {s.kind === "Kyb" && s.subjectRef && <NitCheck subjectRef={s.subjectRef} />}
+        {s.kind === "Kyb" && s.subjectRef && <NitCheck subjectRef={s.subjectRef} initial={published?.nit} />}
       </div>
     </article>
   );
 }
 
 /** Lets anyone confirm the NIT behind a KYB constancia, without trusting this page. */
-function NitCheck({ subjectRef }: { subjectRef: string }) {
-  const [nit, setNit] = useState("");
+function NitCheck({ subjectRef, initial }: { subjectRef: string; initial?: string }) {
+  const [nit, setNit] = useState(initial ?? "");
   const [result, setResult] = useState<{ ok: boolean; text: string }>();
+
+  // The NIT the foundation publishes on its domain is compared at once.
+  useEffect(() => {
+    if (initial) void compare(initial);
+  }, [initial]);
 
   async function check(e: React.FormEvent) {
     e.preventDefault();
+    await compare(nit);
+  }
+
+  async function compare(nit: string) {
     const c = checkNit(nit);
     if (!c.ok) {
       setResult({

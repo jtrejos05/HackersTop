@@ -33,7 +33,10 @@ sabe una fundación quién le dona, y cómo sabe un donante que la fundación es
    ([propuesta](https://stellar.expert/explorer/testnet/tx/fdf66b6eae6a3eaf3a6da168fd4b8a829c5ebf4c2ace5e7fe7c5338df74e4de5)
    y [aprobación](https://stellar.expert/explorer/testnet/tx/9d78c3c9dca77f99692a97d6f922118f27d564218118b59b1f6000b494db15b5)
    del consejo), así que cualquiera puede ir de la constancia en cadena al verificador que la
-   firmó. Las transacciones de la demo también están en
+   firmó. La fundación publica su tesorería y su NIT en
+   [su propio `stellar.toml`](https://fundacion.rodion.com.co/.well-known/stellar.toml): en
+   «¿Esta fundación es real?» escribe `fundacion.rodion.com.co` y la página une dominio, tesorería
+   y KYB sin pasar por el verificador. Las transacciones de la demo también están en
    [En testnet, verificable ya](#en-testnet-verificable-ya), con enlaces al explorador.
 2. **Con Node.js 20 o más, desde la terminal** (consulta pública en cadena, sin cuenta ni llaves):
    ver [Pruébalo desde la terminal](#pruébalo-desde-la-terminal).

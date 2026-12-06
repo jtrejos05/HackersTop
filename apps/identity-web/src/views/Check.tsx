@@ -2,37 +2,63 @@ import { useEffect, useState } from "react";
 
 import { Constancia } from "../components/Constancia";
 import { identityOf, isAddress, policyOf, type Policy, type Standing } from "../lib/chain";
-import { FOUNDATION, REVOKED_DONOR } from "../lib/config";
+import { FOUNDATION, FOUNDATION_DOMAIN, REVOKED_DONOR } from "../lib/config";
+import { isDomain, readFoundationToml, type Published } from "../lib/foundation-toml";
 
 interface Result {
   address: string;
   kyc: Standing;
   kyb: Standing;
   policy: Policy | undefined | null;
+  /** When the address came from a domain's stellar.toml. */
+  published?: Published;
 }
+
+/** `?d=fundacion.org` opens the check for that domain. */
+const START = new URLSearchParams(window.location.search).get("d") || FOUNDATION.treasury;
 
 /** "¿Esta fundación es real?": the answer comes from the ledger, not from this page. */
 export function Check() {
-  const [address, setAddress] = useState(FOUNDATION.treasury);
+  const [address, setAddress] = useState(START);
   const [result, setResult] = useState<Result>();
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
 
   async function run(a: string) {
-    const target = a.trim();
-    setAddress(target);
-    if (!isAddress(target)) {
-      setError("Dirección no válida: empieza por G o C y tiene 56 caracteres.");
+    const input = a
+      .trim()
+      .replace(/^https?:\/\//, "")
+      .replace(/\/.*$/, "");
+    setAddress(input);
+    let target = input;
+    let published: Published | undefined;
+    if (!isAddress(input) && !isDomain(input)) {
+      setError("Escribe un dominio o una dirección G… o C… de 56 caracteres.");
       return;
     }
     setBusy(true);
     setError(undefined);
+    if (isDomain(input)) {
+      try {
+        published = await readFoundationToml(input);
+      } catch {
+        setError(`No se pudo leer ${input}/.well-known/stellar.toml.`);
+        setBusy(false);
+        return;
+      }
+      if (!published.treasury || !isAddress(published.treasury)) {
+        setError(`${input} no publica una tesorería (TREASURY) en su stellar.toml.`);
+        setBusy(false);
+        return;
+      }
+      target = published.treasury;
+    }
     try {
       const [id, policy] = await Promise.all([
         identityOf(target),
         target.startsWith("C") ? policyOf(target) : Promise.resolve(null),
       ]);
-      setResult({ address: target, ...id, policy });
+      setResult({ address: target, ...id, policy, published });
     } catch {
       setError("No se pudo leer la cadena. Intenta de nuevo.");
     } finally {
@@ -41,14 +67,14 @@ export function Check() {
   }
 
   useEffect(() => {
-    void run(FOUNDATION.treasury);
+    void run(START);
   }, []);
 
   return (
     <div className="page page--check">
       <header className="hero">
         <h1 className="hero__title">¿Esta fundación es real?</h1>
-        <p className="hero__lead">Pega la dirección de su tesorería. La respuesta sale de Stellar.</p>
+        <p className="hero__lead">Escribe su dominio o la dirección de su tesorería. La respuesta sale de Stellar.</p>
         <form
           className="lookup"
           onSubmit={(e) => {
@@ -57,7 +83,7 @@ export function Check() {
           }}
         >
           <label htmlFor="address" className="sr-only">
-            Dirección de Stellar
+            Dominio o dirección de Stellar
           </label>
           <input
             id="address"
@@ -65,7 +91,7 @@ export function Check() {
             value={address}
             spellCheck={false}
             autoComplete="off"
-            placeholder="C… o G…"
+            placeholder="fundacion.org, C… o G…"
             onChange={(e) => setAddress(e.target.value)}
           />
           <button className="btn btn--primary" disabled={busy}>
@@ -76,6 +102,10 @@ export function Check() {
           Ejemplos:{" "}
           <button type="button" className="link" onClick={() => void run(FOUNDATION.treasury)}>
             {FOUNDATION.name}
+          </button>
+          {", "}
+          <button type="button" className="link" onClick={() => void run(FOUNDATION_DOMAIN)}>
+            {FOUNDATION_DOMAIN}
           </button>
           {" o "}
           <button type="button" className="link" onClick={() => void run(REVOKED_DONOR)}>
@@ -96,6 +126,7 @@ export function Check() {
           kyc={result.kyc}
           kyb={result.kyb}
           policy={result.policy}
+          published={result.published}
           land
         />
       )}
