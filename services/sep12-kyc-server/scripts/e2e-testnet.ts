@@ -117,8 +117,6 @@ async function main() {
     SOROBAN_RPC_URL: RPC_URL,
     IDENTITY_REGISTRY_ID: REGISTRY,
     VERIFIER_SECRET,
-    // The e2e walks the officers' path; a low-risk donor would be accepted on submission.
-    AUTO_APPROVE_LOW_RISK: "0",
   });
   const registry = new SorobanRegistry(config.soroban!, config.networkPassphrase);
   const app = createApp({ config, store: new Store(config.dataDir, new Vault(config.dataKey)), registry });
