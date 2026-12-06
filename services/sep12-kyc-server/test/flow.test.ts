@@ -432,6 +432,13 @@ test("SEP-10 with client_domain needs the wallet's signature too, and the token 
   await challenge("unknown.example").expect(400);
   await challenge("localhost").expect(400);
   await challenge("10.0.0.1").expect(400);
+  // A domain that publishes this server's own key is refused, not a crash.
+  let serverKey = "";
+  const { app: other } = setup({}, undefined, undefined, { clientDomainKey: async () => serverKey });
+  serverKey = (await request(other).get("/.well-known/stellar.toml")).text.match(
+    /SIGNING_KEY = "(G[A-Z2-7]{55})"/,
+  )![1]!;
+  await request(other).get("/auth").query({ account: user.publicKey(), client_domain: "self.example" }).expect(400);
 
   const { body } = await challenge("wallet.example").expect(200);
   const onlyUser = TransactionBuilder.fromXDR(body.transaction, body.network_passphrase);

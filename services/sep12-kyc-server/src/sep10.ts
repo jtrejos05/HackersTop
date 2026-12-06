@@ -75,6 +75,10 @@ export function sep10Router(cfg: Config, signingKeyOf: SigningKeyOf = tomlSignin
         res.status(400).json({ error: `Could not read a SIGNING_KEY from ${clientDomain}/.well-known/stellar.toml` });
         return;
       }
+      if (clientKey === server.publicKey()) {
+        res.status(400).json({ error: "client_domain must be the wallet's domain, not this server's" });
+        return;
+      }
     }
     const transaction = WebAuth.buildChallengeTx(
       server,
