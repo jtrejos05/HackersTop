@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- SEP-12 server: risk-based review. A low-risk person is accepted on submission
+  (`AUTO_APPROVE_LOW_RISK`, on by default); organizations and medium or high risk still need two
+  officers.
+
 - `identity-registry` 0.1.0 (`identity-registry/1`): KYC/KYB attestations issued by verifiers a
   two-signer council accredits; levels, expiry, revocation, `is_verified` and `status`; no
   personal data on the ledger. Specified in `docs/identity.md`; ADR 0004.

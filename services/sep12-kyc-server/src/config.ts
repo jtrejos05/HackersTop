@@ -38,6 +38,12 @@ export interface Config {
    */
   approvals: number;
   /**
+   * Whether a low-risk person (KYC) is accepted without an officer. Anything
+   * else (medium or high risk, and every organization) still needs
+   * `approvals` officers. On by default.
+   */
+  autoApproveLowRisk: boolean;
+  /**
    * Key of the HMAC that turns a person's id number into `subject_ref`. Only
    * this verifier can link the hash back to the person (cédulas are short
    * enough to brute-force a plain hash).
@@ -128,6 +134,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     jwtTtlSecs: Number(env.JWT_TTL_SECS ?? 3600),
     officers,
     approvals,
+    autoApproveLowRisk: (env.AUTO_APPROVE_LOW_RISK ?? "1") !== "0",
     subjectKey: required(env, "SUBJECT_HMAC_KEY"),
     validityDays: Number(env.ATTESTATION_VALIDITY_DAYS ?? 365),
     dataDir: env.DATA_DIR ?? "data",

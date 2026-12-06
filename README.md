@@ -25,9 +25,11 @@ sabe una fundación quién le dona, y cómo sabe un donante que la fundación es
 ### Cómo probar en 5 minutos
 
 1. **Sin instalar nada: https://constancia.rodion.com.co**, la demo publicada, escribiendo en
-   testnet. En «Donar» crea una cuenta de prueba, llena el formulario y envíalo; en «Revisión»
-   entra como `demo-oficial` y aprueba, pulsa «Entrar como otro oficial», entra como
-   `demo-oficial-2` y aprueba: la constancia queda en Stellar. Vuelve a «Donar» y dona. Su
+   testnet. En «Donar» crea una cuenta de prueba, elige «Una fundación o empresa (KYB)», llena el
+   formulario y envíalo; en «Revisión» entra como `demo-oficial` y aprueba, pulsa «Entrar como otro
+   oficial», entra como `demo-oficial-2` y aprueba: la constancia queda en Stellar. Con otra cuenta,
+   como persona (KYC) de riesgo bajo, la constancia queda en Stellar al enviar los datos, y puedes
+   donar. Su
    [`stellar.toml`](https://constancia.rodion.com.co/.well-known/stellar.toml) anuncia SEP-10 y
    SEP-12. El verificador acreditado en `identity-registry` apunta a ese mismo dominio
    ([propuesta](https://stellar.expert/explorer/testnet/tx/fdf66b6eae6a3eaf3a6da168fd4b8a829c5ebf4c2ace5e7fe7c5338df74e4de5)
@@ -46,8 +48,8 @@ sabe una fundación quién le dona, y cómo sabe un donante que la fundación es
 2. **Con Node.js 20 o más, desde la terminal** (consulta pública en cadena, sin cuenta ni llaves):
    ver [Pruébalo desde la terminal](#pruébalo-desde-la-terminal).
 3. **La demo web, con Node.js 20 o más y bash:** `scripts/demo-web.sh` y abre http://localhost:8642.
-   Sin la llave del verificador corre en modo simulado: el flujo SEP-10, SEP-12 y la revisión de
-   los dos oficiales funcionan igual, pero las constancias no se escriben en cadena, así que la
+   Sin la llave del verificador corre en modo simulado: el flujo SEP-10, SEP-12 y la revisión
+   funcionan igual, pero las constancias no se escriben en cadena, así que la
    donación la rechaza el tesoro. Oficiales: `demo-oficial` (Ana Gómez) y `demo-oficial-2`
    (Luis Pérez). Datos para probar:
    - nombre «Salvatore Mancuso»: aparece en la Lista Clinton (OFAC SDN);
@@ -150,8 +152,9 @@ Cada run de CI publica los hashes en su resumen.
 - **Revisión.** Los oficiales de cumplimiento ven la cola de expedientes y las alertas de listas
   restrictivas: cada expediente se cruza con la Lista Clinton (OFAC SDN) y la lista consolidada de
   la ONU (18,726 registros, por nombre y por cédula o NIT colombianos; prueba con
-  "Salvatore Mancuso"). Los datos de cada expediente se guardan cifrados (AES-256-GCM). Cada expediente necesita la aprobación de dos oficiales distintos (cuatro ojos);
-  con la segunda, el verificador firma la constancia en testnet. Uno solo basta para rechazar o
+  "Salvatore Mancuso"). Los datos de cada expediente se guardan cifrados (AES-256-GCM). Una persona de riesgo bajo se aprueba sola al
+  enviar sus datos. Las fundaciones, y cualquiera de riesgo medio o alto, necesitan la aprobación de
+  dos oficiales distintos (cuatro ojos); con la segunda, el verificador firma la constancia en testnet. Uno solo basta para rechazar o
   revocar. Cada expediente tiene un nivel de riesgo (bajo, medio, alto): uno alto, como un PEP o
   una coincidencia en listas, solo se aprueba con verificación reforzada, sin decirle a la persona
   por qué. La cola solo muestra iniciales y el nivel de riesgo, no datos personales; abrir un expediente, ver un documento y decidir
@@ -192,8 +195,8 @@ nuevos: `scripts/demo-identity.sh` (Stellar CLI 27). Las pruebas: `make test` (c
 ### Límites que declaramos
 
 - **Los cuatro ojos los aplica el verificador, no el contrato.** `identity-registry` acepta la
-  firma de un verificador acreditado; que dos oficiales distintos aprueben antes de firmar es una
-  regla del servidor de referencia, que queda registrada en la evidencia sellada.
+  firma de un verificador acreditado; que dos oficiales distintos aprueben antes de firmar, o
+  que el riesgo bajo se apruebe solo, es una regla del servidor de referencia, que queda registrada en la evidencia sellada.
 - **Los oficiales entran con tokens fijos**, sin SEP-10 ni segundo factor. En producción
   entrarían con su propia cuenta y MFA.
 - **La demo publicada es una sola instancia en un VPS**, sin alta disponibilidad, y la usa

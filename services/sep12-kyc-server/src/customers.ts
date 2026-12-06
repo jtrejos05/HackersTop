@@ -46,9 +46,7 @@ export function recompute(c: Customer, cfg: Config, today = new Date()): void {
   if (missing.length > 0 || Object.keys(c.fieldErrors).length > 0) {
     c.status = "NEEDS_INFO";
     c.message =
-      Object.keys(c.fieldErrors).length > 0
-        ? "Some fields were rejected; correct them and submit again"
-        : undefined;
+      Object.keys(c.fieldErrors).length > 0 ? "Some fields were rejected; correct them and submit again" : undefined;
   } else if (c.risk.level === "high" && t.level < 2) {
     // Enhanced due diligence. The message never says why: telling a customer
     // that they matched a sanctions list would tip them off.
@@ -104,9 +102,9 @@ export async function notify(c: Customer, cfg: Config): Promise<void> {
   const body = JSON.stringify(view(c, c.type));
   const ts = Math.floor(Date.now() / 1000);
   const host = new URL(c.callbackUrl).host;
-  const sig = Buffer.from(
-    Keypair.fromSecret(cfg.signingSecret).sign(Buffer.from(`${ts}.${host}.${body}`)),
-  ).toString("base64");
+  const sig = Buffer.from(Keypair.fromSecret(cfg.signingSecret).sign(Buffer.from(`${ts}.${host}.${body}`))).toString(
+    "base64",
+  );
   try {
     await fetch(c.callbackUrl, {
       method: "POST",
@@ -146,6 +144,34 @@ export async function approve(
     return;
   }
   await accept(c, next, cfg, store, registry);
+}
+
+/** How an automatic acceptance is recorded in the evidence, in place of an officer. */
+export const AUTOMATIC = "automatic (low risk)";
+
+/**
+ * A person whose automatic checks found nothing (low risk) is accepted
+ * without an officer. Organizations always go to officers: their documents
+ * and beneficial owners need a human.
+ */
+export function autoApprovable(c: Customer, cfg: Config): boolean {
+  return (
+    cfg.autoApproveLowRisk &&
+    c.status === "PROCESSING" &&
+    customerType(c.type)!.kind === "Kyc" &&
+    c.risk?.level === "low" &&
+    c.warnings.length === 0
+  );
+}
+
+/** Accepts a low-risk person; if the chain fails, the file stays for the officers. */
+export async function autoApprove(c: Customer, cfg: Config, store: Store, registry: Registry): Promise<boolean> {
+  try {
+    await accept(c, [{ officer: AUTOMATIC, at: new Date().toISOString() }], cfg, store, registry);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**
