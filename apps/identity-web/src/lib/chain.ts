@@ -75,6 +75,20 @@ export async function policyOf(treasury: string): Promise<Policy | undefined | n
   }
 }
 
+/** The admins of a budget-treasury (`members()` with role Admin). */
+export async function treasuryAdmins(treasury: string): Promise<string[]> {
+  const m = await read<Map<string, { tag: string }> | [string, { tag: string }][]>(treasury, "members");
+  const pairs = m instanceof Map ? [...m.entries()] : m;
+  return pairs.filter(([, role]) => role?.tag === "Admin").map(([a]) => String(a));
+}
+
+/** The home_domain an account sets on chain (SEP-1), if any. */
+export async function homeDomainOf(account: string): Promise<string | undefined> {
+  const res = await fetch(`${NETWORK.horizonUrl}/accounts/${account}`);
+  if (!res.ok) return undefined;
+  return ((await res.json()) as { home_domain?: string }).home_domain || undefined;
+}
+
 async function projectArgs() {
   return { project: await sha256(PROJECT_SEED), source: await sha256(SOURCE_SEED) };
 }

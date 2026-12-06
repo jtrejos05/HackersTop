@@ -104,6 +104,11 @@ export function Constancia({
                 <a href={`https://${published.domain}/.well-known/stellar.toml`} target="_blank" rel="noreferrer">
                   {published.domain}
                 </a>
+                {published.confirmed ? (
+                  <span className="muted"> (confirmado en cadena)</span>
+                ) : (
+                  <span className="flag"> Sin confirmar: ningún administrador del tesoro apunta a este dominio</span>
+                )}
               </dd>
             </div>
           )}

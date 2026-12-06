@@ -35,8 +35,13 @@ sabe una fundación quién le dona, y cómo sabe un donante que la fundación es
    del consejo), así que cualquiera puede ir de la constancia en cadena al verificador que la
    firmó. La fundación publica su tesorería y su NIT en
    [su propio `stellar.toml`](https://fundacion.rodion.com.co/.well-known/stellar.toml): en
-   «¿Esta fundación es real?» escribe `fundacion.rodion.com.co` y la página une dominio, tesorería
-   y KYB sin pasar por el verificador. Las transacciones de la demo también están en
+   «¿Esta fundación es real?» escribe `fundacion.rodion.com.co`
+   ([enlace directo](https://constancia.rodion.com.co/?d=fundacion.rodion.com.co#/)): la página une
+   dominio, tesorería y KYB sin pasar por el verificador, compara el NIT y comprueba que los
+   administradores del tesoro apuntan en cadena a ese dominio (`home_domain`, transacciones
+   [1](https://stellar.expert/explorer/testnet/tx/33d050213905cc79e9f484bce3586da3ca8b377518d93bd022430d99290c051d)
+   y [2](https://stellar.expert/explorer/testnet/tx/fe82348b18af220d9ed53695dd16f0818b7ae4a8ea1e05c06e9c6617981e522c)),
+   así que copiar el toml en otro dominio no sirve. Las transacciones de la demo también están en
    [En testnet, verificable ya](#en-testnet-verificable-ya), con enlaces al explorador.
 2. **Con Node.js 20 o más, desde la terminal** (consulta pública en cadena, sin cuenta ni llaves):
    ver [Pruébalo desde la terminal](#pruébalo-desde-la-terminal).

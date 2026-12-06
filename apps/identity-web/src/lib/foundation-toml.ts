@@ -8,6 +8,11 @@ export interface Published {
   treasury?: string;
   nit?: string;
   name?: string;
+  /**
+   * Whether an admin of the treasury points back to this domain on chain
+   * (home_domain): copying the toml to another domain does not copy that.
+   */
+  confirmed?: boolean;
 }
 
 /** A top-level (or `[DOCUMENTATION]`) string value of a stellar.toml. */
