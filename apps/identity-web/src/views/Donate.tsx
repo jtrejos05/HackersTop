@@ -16,7 +16,7 @@ import {
   type Progress,
   type Standing,
 } from "../lib/chain";
-import { FOUNDATION, txUrl } from "../lib/config";
+import { addressUrl, FOUNDATION, txUrl } from "../lib/config";
 import { apiMessage, CONTRACT_ERRORS, shortAddr } from "../lib/text";
 
 const KEY = "constancia.secret";
@@ -420,7 +420,7 @@ function DonateStep({ kp, token }: { kp: Keypair; token: string }) {
         )}
         <p className="muted">
           Gastos auditables con{" "}
-          <a href="https://github.com/jtrejos05/HackersTop#proof-of-spend" target="_blank" rel="noreferrer">
+          <a href={addressUrl(FOUNDATION.treasury)} target="_blank" rel="noreferrer">
             Proof of Spend
           </a>
           .

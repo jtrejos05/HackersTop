@@ -16,7 +16,7 @@ import {
   revokeAll,
   view,
 } from "./customers.js";
-import { CUSTOMER_TYPES, DEFAULT_TYPE, customerType } from "./fields.js";
+import { CONSENT_VERSION, CUSTOMER_TYPES, DEFAULT_TYPE, customerType } from "./fields.js";
 import type { Registry } from "./registry.js";
 import { requireAuth, sep10Router, type Auth } from "./sep10.js";
 import type { Customer, Store } from "./store.js";
@@ -354,7 +354,10 @@ export function createApp({ config, store, registry }: Deps) {
     if (!c) throw new HttpError(404, "Customer not found");
     const provider = config.background;
     if (!provider) throw new HttpError(409, "Background checks are off on this server");
-    if (!c.consent) throw new HttpError(409, "The customer has not authorized the processing of their data");
+    // Only the current authorization covers background checks; older ones did not mention them.
+    if (c.consent?.version !== CONSENT_VERSION) {
+      throw new HttpError(409, "The customer has not authorized background checks");
+    }
     const type = docTypeOf(c.fields.id_type);
     const number = (c.fields.id_number ?? "").replace(/[.\s-]/g, "");
     if (!type || !number) throw new HttpError(409, "Only a Colombian cédula, a cédula de extranjería or a passport can be checked");
