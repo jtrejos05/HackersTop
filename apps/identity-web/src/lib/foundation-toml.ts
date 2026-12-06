@@ -11,11 +11,15 @@ export interface Published {
 }
 
 /** A top-level (or `[DOCUMENTATION]`) string value of a stellar.toml. */
-function value(toml: string, key: string, section?: string): string | undefined {
+export function value(toml: string, key: string, section?: string): string | undefined {
   const parts = toml.split(/^\s*\[([A-Z_]+)\]\s*$/m);
   const body = section ? parts[parts.indexOf(section) + 1] : parts[0];
   if (section && !parts.includes(section)) return undefined;
-  return new RegExp(`^\s*${key}\s*=\s*"([^"]*)"`, "m").exec(body ?? "")?.[1];
+  for (const line of (body ?? "").split("\n")) {
+    const m = /^\s*([A-Z_]+)\s*=\s*"([^"]*)"/.exec(line);
+    if (m?.[1] === key) return m[2];
+  }
+  return undefined;
 }
 
 export async function readFoundationToml(domain: string): Promise<Published> {
