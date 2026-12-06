@@ -57,6 +57,8 @@ export interface Config {
   soroban?: SorobanConfig;
   /** Optional folder of a built web app (apps/identity-web/dist) served at `/`. */
   webDir?: string;
+  /** How often the access log's latest hash is anchored on chain (0 = never). */
+  anchorEveryMinutes: number;
   /** Who runs this verifier, for the `[DOCUMENTATION]` table of stellar.toml (SEP-1). */
   org: { name: string; url?: string; description: string; email?: string };
 }
@@ -138,6 +140,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     background: backgroundProvider(env),
     soroban,
     webDir: env.WEB_DIR || undefined,
+    anchorEveryMinutes: Number(env.ANCHOR_EVERY_MINUTES ?? 15),
     org: {
       name: env.ORG_NAME || "Constancia (reference KYC/KYB verifier)",
       url: env.ORG_URL || undefined,

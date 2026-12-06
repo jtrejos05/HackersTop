@@ -10,6 +10,7 @@ import {
   openCustomer,
   revoke,
   type AccessEntry,
+  type AccessLogView,
   type BackgroundCheck,
   type Officer,
   type OfficerCustomer,
@@ -671,7 +672,7 @@ const ACTIONS: Record<AccessEntry["action"], string> = {
 };
 
 function Access({ token, id, stamp }: { token: string; id: string; stamp: string }) {
-  const [log, setLog] = useState<{ entries: AccessEntry[]; chain_intact: boolean }>();
+  const [log, setLog] = useState<AccessLogView>();
   useEffect(() => {
     void accessLog(token, id)
       .then(setLog)
@@ -683,7 +684,18 @@ function Access({ token, id, stamp }: { token: string; id: string; stamp: string
       <summary>
         Accesos ({log.entries.length}) {log.chain_intact ? "" : <span className="flag">El registro fue alterado</span>}
       </summary>
-      <p className="muted">Encadenado con hashes: un cambio se nota.</p>
+      <p className="muted">
+        Encadenado con hashes: un cambio se nota.
+        {log.anchor?.tx && (
+          <>
+            {" "}
+            <a href={txUrl(log.anchor.tx)} target="_blank" rel="noreferrer">
+              Anclado en Stellar
+            </a>
+            .
+          </>
+        )}
+      </p>
       <ol>
         {log.entries.map((e) => (
           <li key={e.hash}>

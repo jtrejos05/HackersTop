@@ -8,14 +8,15 @@ leaves this server.
 
 | Standard | Endpoint | What it does |
 |---|---|---|
-| SEP-1 | `GET /.well-known/stellar.toml` | Announces `SIGNING_KEY`, `WEB_AUTH_ENDPOINT`, `KYC_SERVER` and `IDENTITY_REGISTRY` |
-| SEP-10 | `GET /auth`, `POST /auth` | Challenge signed by the account's key → JWT |
+| SEP-1 | `GET /.well-known/stellar.toml` | Announces `SIGNING_KEY`, `WEB_AUTH_ENDPOINT`, `KYC_SERVER`, the verifier in `ACCOUNTS` and `IDENTITY_REGISTRY` |
+| SEP-10 | `GET /auth`, `POST /auth` | Challenge signed by the account's key → JWT. With `client_domain`, the wallet's `SIGNING_KEY` must sign too, and the JWT carries the domain |
 | SEP-12 | `GET /customer` | Status and the SEP-9 fields still needed, per `type` (`donor`, `donor-enhanced`, `organization`, `organization-enhanced`) |
 | SEP-12 | `PUT /customer` | Sends fields (JSON, form or multipart for documents); automatic checks run at once. New data on an accepted file revokes its attestations (`updated`) and sends it back to review |
 | SEP-12 | `PUT /customer/callback` | Status changes are POSTed to an https URL, signed with `SIGNING_KEY` |
 | SEP-12 | `DELETE /customer/:account` | Erases the data and revokes the attestations (`erased`) |
 | Customer | `GET /customer/certificate` | The account's own name and id from its accepted file, for its donation certificate (not part of SEP-12) |
 | Public | `GET /identity/:address` | Whether an account or treasury is verified on chain (`kyc`, `kyb`) |
+| Public | `GET /access-log/anchor` | The access log's hash anchored on chain, and whether the log still contains it (`matches_chain`). Hashes and counts only |
 | Officers | `GET /admin/me` | The signed-in officer's name, how many approvals a file needs, and the sanctions lists in use |
 | Officers | `GET /admin/customers?status=PROCESSING` | Review queue: a person's initials (a legal entity's name), type, number of alerts, risk level and approvals so far. No personal data |
 | Officers | `GET /admin/customers/:id` | Opens a file: fields, field errors, warnings, risk, consent. Logged |
@@ -87,7 +88,10 @@ What a Colombian onboarding asks for under SARLAFT, on top of the checks above.
 - **Access log** (`src/audit.ts`). Opening a file, viewing a document or the evidence, and every
   decision append a line to `DATA_DIR/access.log` with the officer, the action and the file id,
   never personal data. Each line carries the hash of the previous one, so a deleted or edited
-  line shows: `GET /admin/customers/:id/access` returns `chain_intact: false`.
+  line shows: `GET /admin/customers/:id/access` returns `chain_intact: false`. Every
+  `ANCHOR_EVERY_MINUTES` (15), the verifier account publishes the latest hash on chain (data
+  entry `access_log` and a hash memo), so whoever controls the disk cannot rewrite the whole log
+  either: `GET /access-log/anchor` returns `matches_chain: false`.
 
 **Background checks by cédula** (`src/background.ts`). No Colombian authority offers a public
 API for them, and the Policía's site forbids querying anyone but oneself and has a CAPTCHA, so

@@ -188,9 +188,6 @@ nuevos: `scripts/demo-identity.sh` (Stellar CLI 27). Las pruebas: `make test` (c
 - **Los cuatro ojos los aplica el verificador, no el contrato.** `identity-registry` acepta la
   firma de un verificador acreditado; que dos oficiales distintos aprueben antes de firmar es una
   regla del servidor de referencia, que queda registrada en la evidencia sellada.
-- **El registro de accesos no está anclado en cadena.** Sus hashes encadenados delatan una línea
-  borrada o cambiada, pero quien controle el disco podría reescribirlo entero. Anclar su último
-  hash en testnet sería el siguiente paso.
 - **Los oficiales entran con tokens fijos**, sin SEP-10 ni segundo factor. En producción
   entrarían con su propia cuenta y MFA.
 - **La demo publicada es una sola instancia en un VPS**, sin alta disponibilidad, y la usa

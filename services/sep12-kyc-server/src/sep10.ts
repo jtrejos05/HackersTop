@@ -6,8 +6,12 @@
  * accounts of donors and of a foundation's representatives (including
  * accounts not yet funded). Multisig thresholds (`verifyChallengeTxThreshold`
  * with Horizon) and contract accounts (SEP-45) are left out.
+ *
+ * A wallet can prove where it comes from with `client_domain`: the challenge
+ * then also needs the SIGNING_KEY published in that domain's stellar.toml,
+ * and the token carries the domain.
  */
-import { Keypair, StrKey, WebAuth } from "@stellar/stellar-sdk";
+import { Keypair, StellarToml, StrKey, WebAuth, type Transaction } from "@stellar/stellar-sdk";
 import { Router, type NextFunction, type Request, type Response } from "express";
 import jwt from "jsonwebtoken";
 
@@ -18,11 +22,31 @@ export interface Auth {
   memo?: string;
 }
 
-export function sep10Router(cfg: Config): Router {
+/** The SIGNING_KEY a domain publishes in its stellar.toml. */
+export type SigningKeyOf = (domain: string) => Promise<string>;
+
+export const tomlSigningKey: SigningKeyOf = async (domain) => {
+  const toml = await StellarToml.Resolver.resolve(domain, { timeout: 5000 });
+  const key = toml.SIGNING_KEY;
+  if (typeof key !== "string" || !StrKey.isValidEd25519PublicKey(key)) throw new Error("no SIGNING_KEY");
+  return key;
+};
+
+/** A public host name: no IP addresses, ports, localhost or paths. */
+const DOMAIN = /^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i;
+
+function clientDomainOf(tx: Transaction): string | undefined {
+  for (const op of tx.operations) {
+    if (op.type === "manageData" && op.name === "client_domain" && op.value) return Buffer.from(op.value).toString();
+  }
+  return undefined;
+}
+
+export function sep10Router(cfg: Config, signingKeyOf: SigningKeyOf = tomlSigningKey): Router {
   const server = Keypair.fromSecret(cfg.signingSecret);
   const r = Router();
 
-  r.get("/auth", (req, res) => {
+  r.get("/auth", async (req, res) => {
     const account = String(req.query.account ?? "");
     const memo = req.query.memo === undefined ? undefined : String(req.query.memo);
     const homeDomain = String(req.query.home_domain ?? cfg.homeDomain);
@@ -38,6 +62,20 @@ export function sep10Router(cfg: Config): Router {
       res.status(400).json({ error: `home_domain must be ${cfg.homeDomain}` });
       return;
     }
+    const clientDomain = req.query.client_domain === undefined ? undefined : String(req.query.client_domain);
+    let clientKey: string | undefined;
+    if (clientDomain !== undefined) {
+      if (!DOMAIN.test(clientDomain)) {
+        res.status(400).json({ error: "client_domain must be a public domain name" });
+        return;
+      }
+      try {
+        clientKey = await signingKeyOf(clientDomain);
+      } catch {
+        res.status(400).json({ error: `Could not read a SIGNING_KEY from ${clientDomain}/.well-known/stellar.toml` });
+        return;
+      }
+    }
     const transaction = WebAuth.buildChallengeTx(
       server,
       account,
@@ -46,6 +84,8 @@ export function sep10Router(cfg: Config): Router {
       cfg.networkPassphrase,
       cfg.webAuthDomain,
       memo ?? null,
+      clientDomain ?? null,
+      clientKey ?? null,
     );
     res.json({ transaction, network_passphrase: cfg.networkPassphrase });
   });
@@ -60,6 +100,7 @@ export function sep10Router(cfg: Config): Router {
         cfg.homeDomain,
         cfg.webAuthDomain,
       );
+      // With a client_domain operation, this also requires that domain's signature.
       WebAuth.verifyChallengeTxSigners(
         transaction,
         server.publicKey(),
@@ -73,6 +114,7 @@ export function sep10Router(cfg: Config): Router {
           iss: `${cfg.publicUrl}/auth`,
           sub: memo ? `${clientAccountID}:${memo}` : clientAccountID,
           jti: Buffer.from(tx.hash()).toString("hex"),
+          ...(clientDomainOf(tx) ? { client_domain: clientDomainOf(tx) } : {}),
         },
         cfg.jwtSecret,
         { algorithm: "HS256", expiresIn: cfg.jwtTtlSecs },

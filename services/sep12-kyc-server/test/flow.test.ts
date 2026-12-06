@@ -8,10 +8,12 @@ import { Keypair, StrKey, TransactionBuilder } from "@stellar/stellar-sdk";
 import request from "supertest";
 
 import { kybSubjectRef } from "../src/attestation.js";
+import { anchorAccessLog } from "../src/audit.js";
 import { loadConfig, parseOfficers } from "../src/config.js";
 import { DEMO_RECORDS_ID } from "../src/background.js";
 import { CONSENT_VERSION } from "../src/fields.js";
 import { DryRunRegistry, type Claim } from "../src/registry.js";
+import type { SigningKeyOf } from "../src/sep10.js";
 import { createApp } from "../src/server.js";
 import { Store } from "../src/store.js";
 import { Vault } from "../src/vault.js";
@@ -24,6 +26,7 @@ function setup(
   treasuryAdmins: Record<string, string[]> = {},
   registry = new DryRunRegistry(treasuryAdmins),
   dataDir = mkdtempSync(join(tmpdir(), "sep12-")),
+  extra: { env?: Record<string, string>; clientDomainKey?: SigningKeyOf } = {},
 ) {
   const config = loadConfig({
     SIGNING_SECRET: Keypair.random().secret(),
@@ -34,9 +37,10 @@ function setup(
     HOME_DOMAIN: "kyc.test",
     DATA_DIR: dataDir,
     WATCHLIST: "pablo escobar",
+    ...extra.env,
   });
   const store = new Store(config.dataDir, new Vault(config.dataKey));
-  const app = createApp({ config, store, registry });
+  const app = createApp({ config, store, registry, clientDomainKey: extra.clientDomainKey });
   return { app, registry, store, dataDir: config.dataDir };
 }
 
@@ -109,11 +113,7 @@ test("a donor goes from NEEDS_INFO to an attestation on chain", async () => {
   assert.ok(res.body.fields.id_number);
 
   // Part of the fields: still NEEDS_INFO, and values are never echoed.
-  res = await request(app)
-    .put("/customer")
-    .set(auth)
-    .send({ first_name: "Ana", last_name: "Gómez" })
-    .expect(202);
+  res = await request(app).put("/customer").set(auth).send({ first_name: "Ana", last_name: "Gómez" }).expect(202);
   const id = res.body.id as string;
   res = await request(app).get("/customer").set(auth).query({ id }).expect(200);
   assert.equal(res.body.status, "NEEDS_INFO");
@@ -235,7 +235,13 @@ test("the sanctions lists flag a listed person by name or by cédula, and the ev
   const auths = new Map<string, Record<string, string>>();
   const put = async (fields: Record<string, string>) => {
     const auth = { Authorization: `Bearer ${await login(app, Keypair.random())}` };
-    const id = (await request(app).put("/customer").set(auth).send({ ...donorFields, ...fields }).expect(202)).body.id;
+    const id = (
+      await request(app)
+        .put("/customer")
+        .set(auth)
+        .send({ ...donorFields, ...fields })
+        .expect(202)
+    ).body.id;
     auths.set(id, auth);
     return id as string;
   };
@@ -299,11 +305,7 @@ test("customers only see and change their own file", async () => {
   const res = await request(app).put("/customer").set(a).send(donorFields).expect(202);
   await request(app).get("/customer").set(b).query({ id: res.body.id }).expect(404);
   await request(app).put("/customer").set(b).send({ id: res.body.id, first_name: "Eve" }).expect(404);
-  await request(app)
-    .put("/customer")
-    .set(b)
-    .send({ account: alice.publicKey(), first_name: "Eve" })
-    .expect(403);
+  await request(app).put("/customer").set(b).send({ account: alice.publicKey(), first_name: "Eve" }).expect(403);
   await request(app).get("/customer").expect(403);
   await request(app).get("/admin/customers").expect(401);
 });
@@ -400,6 +402,75 @@ test("stellar.toml announces the SEP-10 and SEP-12 endpoints", async () => {
   assert.match(res.text, /SIGNING_KEY = "G[A-Z2-7]{55}"/);
   assert.match(res.text, /\[DOCUMENTATION\]\nORG_NAME = "Constancia/);
   assert.match(res.text, /ORG_DESCRIPTION = "/);
+  // Without an on-chain verifier there is no account to announce.
+  assert.doesNotMatch(res.text, /ACCOUNTS/);
+});
+
+test("stellar.toml ties the domain to the verifier account when attestations go on chain", async () => {
+  const verifier = Keypair.random();
+  const registryId = StrKey.encodeContract(Buffer.alloc(32, 7));
+  const { app } = setup({}, undefined, undefined, {
+    env: { SOROBAN_RPC_URL: "http://rpc.test", IDENTITY_REGISTRY_ID: registryId, VERIFIER_SECRET: verifier.secret() },
+  });
+  const res = await request(app).get("/.well-known/stellar.toml").expect(200);
+  assert.ok(res.text.includes(`\nACCOUNTS = ["${verifier.publicKey()}"]\n`));
+  assert.match(res.text, new RegExp(`^IDENTITY_REGISTRY = "${registryId}"$`, "m"));
+});
+
+test("SEP-10 with client_domain needs the wallet's signature too, and the token names the domain", async () => {
+  const wallet = Keypair.random();
+  const { app } = setup({}, undefined, undefined, {
+    clientDomainKey: async (d) => {
+      if (d !== "wallet.example") throw new Error("no toml");
+      return wallet.publicKey();
+    },
+  });
+  const user = Keypair.random();
+  const challenge = (domain: string) =>
+    request(app).get("/auth").query({ account: user.publicKey(), client_domain: domain });
+
+  await challenge("unknown.example").expect(400);
+  await challenge("localhost").expect(400);
+  await challenge("10.0.0.1").expect(400);
+
+  const { body } = await challenge("wallet.example").expect(200);
+  const onlyUser = TransactionBuilder.fromXDR(body.transaction, body.network_passphrase);
+  onlyUser.sign(user);
+  await request(app).post("/auth").send({ transaction: onlyUser.toXDR() }).expect(400);
+
+  const both = TransactionBuilder.fromXDR(body.transaction, body.network_passphrase);
+  both.sign(user, wallet);
+  const { token } = (await request(app).post("/auth").send({ transaction: both.toXDR() }).expect(200)).body;
+  const claims = JSON.parse(Buffer.from(String(token).split(".")[1]!, "base64url").toString());
+  assert.equal(claims.client_domain, "wallet.example");
+  assert.equal(claims.sub, user.publicKey());
+});
+
+test("the access log's latest hash is anchored on chain, and a rewritten log no longer matches", async () => {
+  const registry = new DryRunRegistry();
+  const { app, store } = setup({}, registry);
+  const empty = await request(app).get("/access-log/anchor").expect(200);
+  assert.equal(empty.body.on_chain, null);
+  assert.equal(await anchorAccessLog(store.access, registry), undefined); // nothing to anchor yet
+
+  const auth = { Authorization: `Bearer ${await login(app, Keypair.random())}` };
+  const { id } = (await request(app).put("/customer").set(auth).send(donorFields).expect(202)).body;
+  await detail(app, id);
+  const anchor = await anchorAccessLog(store.access, registry);
+  assert.equal(anchor?.hash, store.access.head()?.hash);
+  assert.deepEqual(registry.anchors, [anchor!.hash]);
+  assert.equal(await anchorAccessLog(store.access, registry), undefined); // unchanged: no new anchor
+
+  const res = await request(app).get("/access-log/anchor").expect(200);
+  assert.equal(res.body.matches_chain, true);
+  assert.equal(res.body.on_chain, anchor!.hash);
+  assert.equal(res.headers["access-control-allow-origin"], "*");
+  const access = await request(app).get(`/admin/customers/${id}/access`).set("Authorization", OFFICER).expect(200);
+  assert.equal(access.body.anchor.hash, anchor!.hash);
+
+  // Whoever rewrites the whole log cannot reproduce the hash already on chain.
+  registry.anchors.push("ab".repeat(32));
+  assert.equal((await request(app).get("/access-log/anchor").expect(200)).body.matches_chain, false);
 });
 
 test("the evidence names the officer who owns the token, whatever the request says", async () => {
@@ -503,9 +574,7 @@ test("customer records and uploads are encrypted at rest", async () => {
   const auth = { Authorization: `Bearer ${await login(app, donor)}` };
   let req = request(app).put("/customer").set(auth).field("type", "donor-enhanced");
   for (const [k, v] of Object.entries(donorFields)) req = req.field(k, v);
-  const { body } = await req
-    .attach("photo_id_front", Buffer.from("PHOTO-OF-THE-CEDULA"), "front.jpg")
-    .expect(202);
+  const { body } = await req.attach("photo_id_front", Buffer.from("PHOTO-OF-THE-CEDULA"), "front.jpg").expect(202);
 
   // Nothing on disk reads as personal data.
   const sealed = readFileSync(join(dataDir, "customers.sealed"));
@@ -523,7 +592,10 @@ test("customer records and uploads are encrypted at rest", async () => {
   assert.equal(Buffer.from(file.body).toString(), "PHOTO-OF-THE-CEDULA");
 
   // The same key reads the data back; another key cannot.
-  assert.equal(new Store(dataDir, new Vault(Buffer.from(DATA_KEY, "hex"))).get(body.id)?.fields.id_number, "1020304050");
+  assert.equal(
+    new Store(dataDir, new Vault(Buffer.from(DATA_KEY, "hex"))).get(body.id)?.fields.id_number,
+    "1020304050",
+  );
   assert.throws(() => new Store(dataDir, new Vault(Buffer.alloc(32, 2))), /wrong DATA_KEY or tampered/);
 
   // A tampered record is refused rather than read.
@@ -642,7 +714,10 @@ test("a PEP is high risk: enhanced verification first, and the evidence keeps th
   let req = request(app).put("/customer").set(auth).field("type", "donor-enhanced");
   for (const [k, v] of Object.entries(pep)) req = req.field(k, v);
   const enhanced = (
-    await req.attach("photo_id_front", Buffer.from("f"), "f.jpg").attach("photo_id_back", Buffer.from("b"), "b.jpg").expect(202)
+    await req
+      .attach("photo_id_front", Buffer.from("f"), "f.jpg")
+      .attach("photo_id_back", Buffer.from("b"), "b.jpg")
+      .expect(202)
   ).body.id;
   await approveTwice(app, enhanced);
   const { record } = (
@@ -659,7 +734,11 @@ test("beneficial owners are required for a foundation, parsed, and screened by c
   const { app } = setup();
   const auth = { Authorization: `Bearer ${await login(app, Keypair.random())}` };
   const put = (beneficial_owners: string) =>
-    request(app).put("/customer").set(auth).send({ ...foundationFields, beneficial_owners }).expect(202);
+    request(app)
+      .put("/customer")
+      .set(auth)
+      .send({ ...foundationFields, beneficial_owners })
+      .expect(202);
   const errorOf = async () => {
     const list = await request(app).get("/admin/customers").set("Authorization", OFFICER).expect(200);
     return (await detail(app, list.body[0].id)).field_errors.beneficial_owners as string | undefined;
@@ -774,16 +853,17 @@ test("an officer runs a background check: it needs the authorization, is logged,
   ).body;
   assert.equal(record.background.document.number, DEMO_RECORDS_ID);
   const access = await request(app).get(`/admin/customers/${body.id}/access`).set("Authorization", OFFICER).expect(200);
-  assert.ok(access.body.entries.some((e: { action: string; by: string }) => e.action === "background_check" && e.by === "Ana Officer"));
+  assert.ok(
+    access.body.entries.some(
+      (e: { action: string; by: string }) => e.action === "background_check" && e.by === "Ana Officer",
+    ),
+  );
 
   // Without an authorization on file, no check.
   const other = { Authorization: `Bearer ${await login(app, Keypair.random())}` };
   const { data_consent: _, ...noConsent } = donorFields;
   const second = (await request(app).put("/customer").set(other).send(noConsent).expect(202)).body.id;
-  await request(app)
-    .post(`/admin/customers/${second}/background-check`)
-    .set("Authorization", OFFICER)
-    .expect(409);
+  await request(app).post(`/admin/customers/${second}/background-check`).set("Authorization", OFFICER).expect(409);
 
   // An authorization from before background checks were covered is not enough either.
   const third = { Authorization: `Bearer ${await login(app, Keypair.random())}` };
