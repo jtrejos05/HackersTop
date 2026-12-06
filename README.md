@@ -172,8 +172,7 @@ conservar la evidencia de arriba.
 
 ![La constancia de la fundación de demo, sellada y leída de testnet](docs/img/constancia-web.png)
 
-El guion de 3 minutos está en [`apps/identity-web/README.md`](apps/identity-web/README.md). Sin
-navegador, `npm run e2e:testnet` en `services/sep12-kyc-server` recorre el mismo flujo SEP-10 →
+Sin navegador, `npm run e2e:testnet` en `services/sep12-kyc-server` recorre el mismo flujo SEP-10 →
 SEP-12 → constancia en cadena → donación → revocación contra testnet.
 
 ### Pruébalo desde la terminal
