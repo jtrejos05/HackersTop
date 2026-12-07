@@ -22,6 +22,8 @@ Network, Stellar). Este repositorio es un fork de
 el tesoro base vienen de ahí. Lo que construyó el equipo responde la pregunta del reto, *¿cómo
 sabe una fundación quién le dona, y cómo sabe un donante que la fundación es real?*
 
+**Video de la demo: https://youtu.be/bHT5qc9BOnI**
+
 ### Cómo probar en 5 minutos
 
 1. **Sin instalar nada: https://constancia.rodion.com.co**, la demo publicada, escribiendo en
